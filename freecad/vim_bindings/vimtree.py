@@ -45,9 +45,11 @@ def selected_object():
 class TreeKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
+        self.nav = nav
         self.view = None  # tree that is in visual mode
         self.anchor = None  # start of the visual range
         self.query, self.backwards = "", False
+        self.combo = None  # (dropdown field, its list), opened to edit a property
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
     def mode(self, view):
@@ -219,11 +221,46 @@ class TreeKeys(QtCore.QObject):
         else:
             vimui.message("Nothing was copied, so nothing was cut", 4000)
 
-    @staticmethod
-    def edit(view, cell):
-        if cell.isValid() and cell.flags() & Qt.ItemIsEditable:
-            view.setCurrentIndex(cell)
+    def edit(self, view, cell):
+        if not cell.isValid() or not cell.flags() & Qt.ItemIsEditable:
+            return
+        view.setCurrentIndex(cell)
+        if is_tree(view):
             view.edit(cell)
+            return
+        # FreeCAD's own way. After view.edit(), the change could not be undone, and
+        # the list stayed in its editing state: nothing could be edited again.
+        view.activated.emit(cell)
+        editor = view.indexWidget(cell)
+        if editor is None:
+            return
+        editor.setFocus(Qt.OtherFocusReason)
+        if isinstance(editor, QtGui.QComboBox):
+            self.combo = editor, view
+            QtCore.QTimer.singleShot(0, self.open_dropdown)
+        elif hasattr(editor, "selectAll"):
+            editor.selectAll()
+
+    def open_dropdown(self):
+        try:
+            self.combo[0].showPopup()
+        except RuntimeError:
+            pass  # closed in the meantime
+
+    def dropdown_closed(self, combo):
+        """Back to the properties once the list of this field is closed."""
+        if self.combo is None or self.combo[0] is not combo:
+            return
+        view, explicit, self.combo = self.combo[1], self.nav.explicit, None
+
+        def finish():
+            try:
+                view.setFocus(Qt.OtherFocusReason)  # also closes the field
+                self.nav.allow_keys(explicit)
+            except RuntimeError:
+                pass  # closed in the meantime
+
+        QtCore.QTimer.singleShot(0, finish)
 
     @staticmethod
     def open(view):

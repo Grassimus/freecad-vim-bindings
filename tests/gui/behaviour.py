@@ -981,6 +981,156 @@ def test_focus_returns_when_it_moved_before_the_dialog():
     equal((dialog(), focus()), (None, "TreeWidget"))
 
 
+def open_list():
+    """The open dropdown list, if any."""
+    w = app.focusWidget()
+    return w if isinstance(w, QtGui.QAbstractItemView) and app.activePopupWidget() else None
+
+
+def pick_in_list(entries, value, title):
+    """Try the keys in the open list; it starts at the first entry. Ends with the second."""
+    popup = open_list()
+    equal((title, popup is not None), (title, True))
+
+    def at(typed):
+        keys(typed, 60)
+        equal((title, typed, open_list().currentIndex().data()), (title, typed, entries[row]))
+
+    for action, row in (
+        ("list_down", 1),
+        ("list_up", 0),
+        ("list_last", len(entries) - 1),
+        ("list_first", 0),
+        ("list_down", 1),
+    ):
+        at(key(action))
+    equal((title, value()), (title, entries[0]))
+
+
+def test_dropdown_in_the_properties():
+    fruits = ["Apple", "Banana", "Cherry", "Date", "Elder", "Fig", "Grape", "Jam"]
+    pad = pad_document().getObject("Pad")
+    thing = App.ActiveDocument.addObject("App::FeaturePython", "Thing")
+    thing.addProperty("App::PropertyEnumeration", "Fruit", "AA")
+    thing.addProperty("App::PropertyInteger", "Size", "AA")
+    thing.Fruit, thing.Size = fruits, 1
+    App.ActiveDocument.recompute()
+    for edited in (None, pad):
+        thing.Fruit = "Apple"
+        if edited is not None:
+            Gui.ActiveDocument.setEdit(edited)
+            wait(900)
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(thing)
+        wait(400)
+        view_3d().setFocus()
+        wait(100)
+        vimnav.move_focus(view_3d(), "h")
+        if focus() == "TreeWidget":
+            keys("^j", 100)
+        equal(focus(), "PropertyEditor")
+        view = app.focusWidget()
+        view.setCurrentIndex(view.model().index(0, 0, view.model().index(0, 0)))
+        equal(view.currentIndex().data(), "Fruit")
+
+        def again():
+            keys(key("property_edit"), 200)
+
+        def closed(value):
+            wait(200)
+            equal((open_list(), focus(), thing.Fruit), (None, "PropertyEditor", value))
+
+        again()
+        pick_in_list(fruits, lambda: thing.Fruit, "properties")
+        keys(key("list_leave"))
+        closed("Apple")
+        again()
+        keys(key("list_down") + key("list_choose"), 60)
+        closed("Banana")
+        again()
+        keys(key("list_half_down"), 60)
+        equal(open_list().currentIndex().data() > "Banana", True)
+        keys(key("list_half_up"), 60)
+        equal(open_list().currentIndex().data(), "Banana")
+        keys(key("list_search") + "j", 60)
+        equal(open_list().currentIndex().data(), "Jam")
+        keys("\x1b")
+        closed("Banana")
+        again()
+        keys("c" + key("list_choose"), 60)  # letters without a meaning search at once
+        closed("Cherry")
+        keys(key("tree_down"), 100)  # the panel still has its keys
+        equal(view.currentIndex().data(), "Size")
+        for typed, size in (("3\r", 3), ("4\r", 4)):  # other values, too
+            keys(key("property_edit"), 200)
+            keys(typed, 100)
+            view.setFocus()
+            wait(100)
+            equal((typed, thing.Size), (typed, size))
+        if edited is None:
+            App.ActiveDocument.undo()
+            App.ActiveDocument.undo()
+            App.ActiveDocument.undo()
+            wait(200)
+            equal((thing.Fruit, thing.Size), ("Banana", 1))
+        thing.Size = 1
+
+
+def test_dropdown_in_the_task_panel():
+    pad_document()
+    Gui.ActiveDocument.setEdit("Pad")
+    wait(900)
+    tasks = vimnav._filter.tasks
+    panel = next(p for p in vimnav._panels() if "Task" in p[0])
+    combo = next(
+        c
+        for c in main.findChildren(QtGui.QComboBox)
+        if c.isVisible() and c.objectName() == "changeMode"
+    )
+    entries = [combo.itemText(i) for i in range(combo.count())]
+    tasks.enter(panel[1])
+    wait(100)
+    tasks.cursor = combo
+    keys(key("task_press"), 200)
+    pick_in_list(entries, combo.currentText, "tasks")
+    keys(key("list_leave"), 200)
+    equal((open_list(), combo.currentText()), (None, entries[0]))
+    equal((vimnav._filter.explicit is panel[1], tasks.cursor is combo), (True, True))
+    keys(key("task_press"), 200)
+    keys(key("list_down") + key("list_choose"), 200)
+    equal((open_list(), combo.currentText()), (None, entries[1]))
+    keys(key("task_first"), 60)
+    equal((vimnav.is_editing(), tasks.cursor is combo), (True, False))
+
+
+def test_dropdown_in_a_dialog():
+    box = QtGui.QDialog(main)
+    layout = QtGui.QVBoxLayout(box)
+    combos = [QtGui.QComboBox(box), QtGui.QComboBox(box)]
+    for combo in combos:
+        combo.addItems(["one", "two", "three"])
+        layout.addWidget(combo)
+    combos[1].setEditable(True)
+    box.setModal(True)
+    box.show()
+    wait(200)
+    for combo in combos:
+        combo.setFocus()
+        combo.showPopup()
+        wait(200)
+        pick_in_list(["one", "two", "three"], combo.currentText, "dialog")
+        keys(key("list_leave"), 100)
+        equal((open_list(), combo.currentText(), box.isVisible()), (None, "one", True))
+        combo.showPopup()
+        wait(200)
+        keys(key("list_down") + key("list_choose"), 100)
+        equal((open_list(), combo.currentText(), box.isVisible()), (None, "two", True))
+    combos[1].lineEdit().selectAll()
+    keys("jk", 60)
+    equal(combos[1].currentText(), "jk")
+    box.close()
+
+
 def test_task_panel():
     pad_document()
     Gui.ActiveDocument.setEdit("Pad")
