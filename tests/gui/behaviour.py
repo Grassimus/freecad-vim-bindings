@@ -280,7 +280,7 @@ def test_spreadsheet_copy_and_paste():
     for typed, cell, value in (
         ("ggyyjjp", "A3", "1"),
         ("ggjddjjp", "A4", "2"),
-        ("ggvjyGjp", "A6", "2"),
+        ("ggvjyGjp", "A5", "1"),
     ):
         keys(typed, 120)
         equal((typed, sheet.getContents(cell)), (typed, value))
@@ -333,6 +333,97 @@ def test_to_the_tree_and_back():
     keys_module.ACTIONS["toggle_tree"]()
     wait(100)
     equal(focus(), "View3DInventorViewer")
+
+
+def close_next_dialog(after=300):
+    QtCore.QTimer.singleShot(after, lambda: dialog() and dialog().reject())
+
+
+def test_focus_returns_after_a_dialog():
+    doc = document("A", "B")
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    doc.recompute()
+    for view in ("3D view", "spreadsheet"):
+        if view == "spreadsheet":
+            Gui.ActiveDocument.setEdit(sheet.Name)
+            wait(800)
+        for panel in ("TreeWidget", "PropertyEditor"):
+            for name, act in (
+                ("search", lambda: keys(key("commands"), 100)),
+                ("help", lambda: vimcmd.execute("help")),
+                ("question", lambda: vimcmd.execute("bd T")),
+                ("FreeCAD's dialog", lambda: Gui.runCommand("Std_DlgParameter")),
+            ):
+                tree_at("A")
+                if panel == "PropertyEditor":
+                    keys("^j", 60)
+                start = app.focusWidget()
+                close_next_dialog()
+                act()
+                wait(500)
+                equal((view, name, focus()), (view, name, panel))
+                equal(app.focusWidget() is start, True)
+
+
+def test_dialog_that_changes_the_document_keeps_the_new_focus():
+    document("A")
+    other = App.newDocument("Other")
+    wait(200)
+    App.setActiveDocument("T")
+    tree_at("A")
+    keys(key("documents") + "Other\r", 60)
+    wait(400)
+    equal((App.ActiveDocument.Name, focus()), (other.Name, "View3DInventorViewer"))
+
+
+def test_tree_search():
+    document("Lid", "Gear", "Gear2")
+    tree_at("Lid")
+    keys("/gear2\r", 60)
+    equal((focus(), selected()), ("TreeWidget", ["Gear2"]))
+    keys("/lid", 60)
+    equal((focus(), selected()), ("SearchField", ["Lid"]))
+    keys("\x1b", 60)
+    equal((focus(), selected()), ("TreeWidget", ["Gear2"]))
+
+
+def test_shift_does_not_extend_the_selection():
+    document("Gear", "Lid", "Gear2")
+    tree_at("Gear")
+    keys("G", 60)
+    equal(selected(), ["Gear2"])
+    vimnav._filter.tree.query = "gear"
+    keys("N", 60)
+    equal(selected(), ["Gear"])
+
+
+def test_spreadsheet_empties_cells():
+    sheet = sheet_cells(A1="1", A2="2", A3="3", A4="4")
+    sheet.setAlias("A3", "width")
+    sheet.setStyle("A3", "bold")
+    sheet.setBackground("A3", (1.0, 0.0, 0.0))
+    sheet.setAlignment("A3", "right")
+    for typed, left in (
+        ("ggdd", ["", "2", "3", "4"]),
+        ("ggjx", ["", "", "3", "4"]),
+        ("3Gcc7\r", ["", "", "7", "4"]),
+        ("4Gs8\r", ["", "", "7", "8"]),
+        ("4Gs9\x1b\x1b", ["", "", "7", "8"]),  # cancelling keeps the value
+        ("ggVGd", ["", "", "", ""]),
+        ("u", ["", "", "7", "8"]),
+    ):
+        keys(typed, 120)
+        cells = [sheet.getContents("A%d" % n) for n in (1, 2, 3, 4)]
+        equal((typed, cells), (typed, left))
+    keys("3Gdd", 120)  # an emptied cell keeps its name and format
+    equal(sheet.getContents("A3"), "")
+    equal(
+        (sheet.getAlias("A3"), sheet.getStyle("A3"), sheet.getBackground("A3")[:3]),
+        ("width", {"bold"}, (1.0, 0.0, 0.0)),
+    )
+    equal("right" in sheet.getAlignment("A3"), True)
+    keys("3Gi9\r", 120)
+    equal((sheet.getContents("A3"), sheet.width), ("9", 9))
 
 
 def test_picker_keys():

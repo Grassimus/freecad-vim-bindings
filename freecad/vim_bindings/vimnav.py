@@ -113,15 +113,65 @@ class NavFilter(QtCore.QObject):
         self.explicit = None  # panel entered with Ctrl/Shift+hjkl
         self.focused = None  # panel that gets the focus ring
         self.ring = vimui.CursorFrame(self.ring_spot, self, ring=True)
+        self.left = None  # where the focus was when another window took it
         self.keys = Sequence(keys.active)  # keys typed so far, e.g. of <leader>sf
         self.tree = vimtree.TreeKeys(self)
         self.sheet = vimsheet.SheetKeys(self)
         self.tasks = vimtasks.TaskKeys(self)
 
     # -- focus ------------------------------------------------------------
-    def attach(self, _old, new):
+    def remember_focus(self, old):
+        """Note the focused widget when a dialog or another program takes over."""
+        try:
+            window = old.window()
+            if window is not Gui.getMainWindow() or window.isActiveWindow():
+                return
+            chain, w = [], old
+            while w is not None and w is not window:
+                chain.append(w)
+                w = w.parentWidget()
+            self.left = chain, self.view_state()
+        except RuntimeError:
+            pass  # closed in the meantime
+
+    @staticmethod
+    def view_state():
+        """What a dialog may change on purpose; then the new focus is right."""
+        mdi = Gui.getMainWindow().centralWidget()
+        sub = mdi.activeSubWindow() if isinstance(mdi, QtGui.QMdiArea) else None
+        return sub, App.ActiveDocument and App.ActiveDocument.Name, is_editing()
+
+    def restore_focus(self, new):
+        """Qt's document area takes the focus whenever the window is activated."""
+        if self.left is None or new.window() is not Gui.getMainWindow():
+            return
+        (chain, state), self.left = self.left, None
+        mdi = Gui.getMainWindow().centralWidget()
+        if new is chain[0] or not mdi.isAncestorOf(new) or state != self.view_state():
+            return
+
+        def restore():
+            focus = QtGui.QApplication.focusWidget()
+            if focus is not None and not mdi.isAncestorOf(focus):
+                return  # something else asked for the focus
+            for w in chain:  # a closed rename field: its list instead
+                try:
+                    if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
+                        explicit = self.explicit
+                        w.setFocus(Qt.OtherFocusReason)
+                        self.explicit = explicit
+                        return
+                except RuntimeError:
+                    pass
+
+        QtCore.QTimer.singleShot(0, restore)
+
+    def attach(self, old, new):
+        if old is not None:
+            self.remember_focus(old)
         if new is None:
             return
+        self.restore_focus(new)
         if not new.property("vim_nav"):
             new.setProperty("vim_nav", True)
             new.installEventFilter(self)

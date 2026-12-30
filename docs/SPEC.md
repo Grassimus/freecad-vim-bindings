@@ -26,6 +26,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - Ctrl+w and then `h j k l` focuses the nearest panel in that direction: tree, properties, tasks, 3D view or spreadsheet. Ctrl+hjkl does the same in one step, also in insert mode, and where FreeCAD uses Ctrl+W.
 - Going back prefers the panel you came from.
+- When a dialog closes, or you return from another program, the focus goes back to where it was. It moves only if the dialog changed the document, the tab or the edited object.
 - A ring in the accent colour surrounds the focused panel.
 - `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".
 
@@ -76,6 +77,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - `hjkl 0 $ gg G` move, with counts. `i a Enter` edit, `s` and `cc` replace, `=` starts a formula.
 - `v V` select cells or rows. `yy dd x p` copy, cut and paste.
+- An emptied or replaced cell keeps its alias and format. Esc while replacing keeps the old value.
 
 ### Leader keys
 

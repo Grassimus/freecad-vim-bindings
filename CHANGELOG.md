@@ -11,3 +11,9 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Vim's own keys as defaults: `Esc`, `\` as leader, `Ctrl+w` and `hjkl`, `cc`, `dd`, `yy`. FreeCAD keeps `Space`.
 - A config file for keys and options, with `:config` and `:source`.
 - `:set timeoutlen=` and `:set startmode=`.
+
+### Fixed
+- After a dialog the focus returns to where it was, instead of the 3D view or spreadsheet.
+- `/` in the tree keeps the focus while you type.
+- `dd`, `x`, `s` and `cc` in spreadsheets empty or replace the cell, which keeps its alias and format.
+- `G` and `N` in the tree no longer extend the selection.

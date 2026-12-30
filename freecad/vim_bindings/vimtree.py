@@ -92,7 +92,13 @@ class TreeKeys(QtCore.QObject):
         if not index.isValid():
             return
         if view is not self.view:
-            view.setCurrentIndex(index)
+            if is_tree(view):  # setCurrentIndex would extend the selection for G and N
+                view.selectionModel().setCurrentIndex(
+                    index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+                )
+                view.scrollTo(index)
+            else:
+                view.setCurrentIndex(index)
             return
         model = view.selectionModel()
         model.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
@@ -285,7 +291,7 @@ class TreeKeys(QtCore.QObject):
 class SearchField(QtGui.QLineEdit):
     def __init__(self, keys, view):
         super().__init__(view)
-        self.keys, self.view = keys, view
+        self.keys, self.view, self.jumping = keys, view, False
         self.start = QtCore.QPersistentModelIndex(keys.current(view))
         self.setProperty("vim_off", True)
         self.setPlaceholderText("?" if keys.backwards else "/")
@@ -296,8 +302,10 @@ class SearchField(QtGui.QLineEdit):
         self.setFocus()
 
     def jump(self, text):
-        self.keys.query = text
+        self.keys.query, self.jumping = text, True
         self.keys.find(self.view, QtCore.QModelIndex(self.start), not self.keys.backwards)
+        self.setFocus()  # FreeCAD focuses the view of the selected object
+        self.jumping = False
 
     def event(self, ev):
         if ev.type() == QtCore.QEvent.ShortcutOverride:
@@ -316,5 +324,7 @@ class SearchField(QtGui.QLineEdit):
 
     def focusOutEvent(self, ev):
         super().focusOutEvent(ev)
+        if self.jumping:
+            return
         self.hide()
         self.deleteLater()
