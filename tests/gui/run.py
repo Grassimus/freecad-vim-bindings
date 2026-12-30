@@ -9,6 +9,8 @@ run.py -k tree     only the behaviour tests whose name contains "tree"
 run.py --part 1/2  only the first half of the behaviour tests
 run.py --shortcuts only the shortcut comparison
 run.py --config F  with F as the user's config file
+run.py --config F --no-defaults
+                   the same without any built-in key, to see if F has them all
 run.py --show      use your own display instead of a virtual one
 
 The parts do not depend on each other. To save time, run "--part 1/2" and
@@ -37,6 +39,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("-k", default="")
 parser.add_argument("--part", default="")
 parser.add_argument("--config", type=Path)
+parser.add_argument("--no-defaults", action="store_true")
 parser.add_argument("--shortcuts", action="store_true")
 parser.add_argument("--show", action="store_true")
 args = parser.parse_args()
@@ -55,6 +58,7 @@ def start(script, addon=True):
             "RESULT": str(result),
             "ONLY": args.k,
             "PART": args.part,
+            "NO_DEFAULTS": "1" if args.no_defaults else "",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
         mod = mod_folder(env)
