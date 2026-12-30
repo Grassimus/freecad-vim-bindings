@@ -212,7 +212,8 @@ class NavFilter(QtCore.QObject):
                 return
             # FreeCAD may have gone to the 3D view before it asks something
             stolen = self.acted is not None and main.centralWidget().isAncestorOf(old)
-            self.left = self.place_of(self.acted if stolen else old), self.view_state()
+            place = self.place_of(self.acted if stolen else old)
+            self.left = place, self.view_state(), self.acted
         except RuntimeError:
             self.left = None  # closed in the meantime
 
@@ -224,14 +225,33 @@ class NavFilter(QtCore.QObject):
         return sub, is_editing()
 
     def restore_focus(self, new):
-        """Qt's document area takes the focus whenever the window is activated."""
-        if self.left is None or new.window() is not Gui.getMainWindow():
+        """Qt's document area takes the focus whenever the window is activated.
+
+        That may be after the focus is back already, so this watches for a while.
+        """
+        main, left = Gui.getMainWindow(), self.left
+        if left is None or new.window() is not main:
             return
-        (place, state), self.left = self.left, None
-        if Gui.getMainWindow().centralWidget().isAncestorOf(new) and state == self.view_state():
-            QtCore.QTimer.singleShot(0, lambda: self.go_back(place))
-        else:  # the focus is back already
-            QtCore.QTimer.singleShot(0, lambda: self.allow_keys(place[2]))
+        place, state, acted = left
+        if acted is not self.acted:  # the user has moved on
+            self.left = None
+            return
+
+        def settle():
+            if self.left is not left or acted is not self.acted or state != self.view_state():
+                return
+            if stolen:
+                self.go_back(place)
+            else:
+                self.allow_keys(place[2])
+
+        def stop():
+            if self.left is left:
+                self.left = None
+
+        stolen = main.centralWidget().isAncestorOf(new)
+        QtCore.QTimer.singleShot(0, settle)
+        QtCore.QTimer.singleShot(500, stop)
 
     def attach(self, old, new):
         if old is not None:

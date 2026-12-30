@@ -580,6 +580,18 @@ def test_focus_returns_after_a_tool_over_a_spreadsheet():
     equal((vimnav.tool_open(), app.focusWidget() is tree), (False, True))
 
 
+def leave_search(action):
+    """Open a search and leave it with the keyboard, as a user does."""
+    keys(key(action), 60)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    equal(dialog() is not None, True)
+    while dialog():
+        keys("\x1b", 60)
+
+
 def check_keys_reach_the_tree_after_popups(edited):
     """The user moved into the tree while something is edited. Its keys must stay."""
     pad_document()
@@ -587,6 +599,8 @@ def check_keys_reach_the_tree_after_popups(edited):
     wait(900)
     for name, act in (
         ("search", lambda: keys(key("commands") + "x", 60) or dialog().reject()),
+        ("search, Esc key", lambda: leave_search("commands")),
+        ("files, Esc key", lambda: leave_search("find_files")),
         ("help", lambda: close_next_dialog() or vimcmd.execute("help")),
         ("FreeCAD's dialog", lambda: close_next_dialog() or Gui.runCommand("Std_DlgParameter")),
         ("command line", lambda: keys(":x\x1b\x1b", 60)),
@@ -621,6 +635,60 @@ def test_keys_reach_the_tree_after_popups_in_a_sketch():
 
 def test_keys_reach_the_tree_after_popups_in_a_pad():
     check_keys_reach_the_tree_after_popups("Pad")
+
+
+def test_searches_return_to_the_panel_in_a_sketch():
+    pad_document()
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    for panel in ("TreeWidget", "PropertyEditor"):
+        for action in ("find_files", "objects", "commands", "documents"):
+            tree = tree_at("Other")
+            vimnav._filter.explicit = tree
+            keys("ggj", 40)
+            if panel == "PropertyEditor":
+                keys("^j", 60)
+            start = app.focusWidget()
+            leave_search(action)
+            wait(400)
+            where = (panel, action, focus(), vimnav.explicit() is start)
+            equal(where, (panel, action, panel, True))
+
+
+def grab_late(start, delay):
+    """Let the 3D view take the focus some time after it came back to start.
+
+    Windows may activate the main window late, and Qt's document area then
+    takes the focus. When that happens depends on the computer.
+    """
+
+    def moved(_old, new):
+        if new is start:
+            app.focusChanged.disconnect(moved)
+            QtCore.QTimer.singleShot(delay, view_3d().setFocus)
+
+    app.focusChanged.connect(moved)
+
+
+def test_a_late_window_activation_does_not_take_the_focus():
+    pad_document()
+    for edited in (None, "S"):
+        if edited:
+            Gui.ActiveDocument.setEdit(edited)
+            wait(900)
+        for delay in (0, 30, 200):
+            tree = tree_at("Other")
+            vimnav._filter.explicit = tree
+            keys("ggj", 40)
+            grab_late(tree, delay)
+            leave_search("objects")
+            wait(700)
+            where = (edited, delay, focus(), vimnav.explicit() is tree)
+            equal(where, (edited, delay, "TreeWidget", True))
+    # but the user may leave at once
+    leave_search("objects")
+    keys("^l", 500)
+    equal(focus(), "View3DInventorViewer")
 
 
 def test_entering_a_tree_without_a_current_row_in_a_sketch():
