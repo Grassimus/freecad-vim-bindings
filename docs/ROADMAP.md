@@ -65,6 +65,15 @@ A page in FreeCAD's preferences that lists every key and can change it, for peop
 - [ ] A single key or all keys can be reset to the defaults.
 - [ ] Changes work without a restart.
 
+### 12. Leave a sketch or tool with one key
+Closes what is being edited, such as a sketch, a Pad or another tool, and keeps the document open. `ZZ` and `:q` close the whole document.
+- [ ] Agree on the key, for example `Ctrl+q`. On Linux it usually quits the whole program.
+- [ ] Agree on what it does in a tool such as Pad: OK, Cancel, or ask. A sketch keeps its changes.
+- [ ] It works from the 3D view, the tree, the properties and the task panel. In a text field it does not lose what was typed without asking.
+- [ ] The focus returns to where the sketch or tool was opened.
+- [ ] With nothing open, it does nothing. It never closes the document or FreeCAD.
+- [ ] A GUI test covers a sketch, a Pad and a tool of another workbench.
+
 ## Known bugs
 
 Found on FreeCAD 1.1.1 while testing every key:
