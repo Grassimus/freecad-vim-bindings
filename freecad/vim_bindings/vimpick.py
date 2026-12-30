@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Telescope-like pickers: open documents and files below a folder."""
 
+import heapq
 import os
 import time
 
@@ -8,8 +9,8 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import keys, vimline, vimui
-from .fuzzy import fuzzy
+from . import keys, table, vimline, vimui
+from .fuzzy import fuzzy, matched
 from .keymap import Sequence, show
 
 Qt = QtCore.Qt
@@ -42,8 +43,137 @@ def focus_back(w):
 
 
 # -- dialog ----------------------------------------------------------------
+class _Columns(QtGui.QStyledItemDelegate):
+    """Paints the results as a table, with the matching letters in colour.
+
+    The theme only draws the background. The colours of the text are chosen for
+    what is really behind it, because the palette does not know a stylesheet's colours.
+    """
+
+    MARGIN, GAP, PADDING = 8, 24, 4
+
+    def __init__(self, picker):
+        super().__init__(picker)
+        self.picker, self.list = picker, picker.results
+        self.blank, self.back = False, None
+        self.colours, self.measured, self.natural = {}, None, []
+
+    def look(self):
+        """Find out the background of the list. Not possible while it paints."""
+        self.colours, self.blank = {}, True
+        corner = self.list.viewport().mapTo(self.picker, QtCore.QPoint(0, 0))
+        image = self.picker.grab(QtCore.QRect(corner, QtCore.QSize(4, 4))).toImage()
+        self.back, self.blank = image.pixelColor(1, 1), False
+
+    def sizeHint(self, _option, _index):
+        height = QtGui.QFontMetrics(self.list.font()).height()
+        return QtCore.QSize(0, height + 2 * self.PADDING)
+
+    def widths(self):
+        """Width of each column. All rows count, so that nothing jumps while typing."""
+        rows, font = self.picker.rows, self.list.font()
+        key = (len(rows), font.key())
+        if self.measured is None or self.measured[0] is not rows or self.measured[1] != key:
+            self.measured = (rows, key)
+            columns = {}
+            for row in rows:
+                for n, text in enumerate(self.picker.columns(row)):
+                    columns.setdefault(n, set()).add(text)
+            wide = QtGui.QFontMetrics(font).horizontalAdvance
+            self.natural = [  # measuring every text would take too long
+                max(wide(text) for text in heapq.nlargest(30, columns[n], len))
+                for n in sorted(columns)
+            ]
+        gaps = self.GAP * (sum(1 for w in self.natural if w) - 1)
+        return table.fit(
+            self.natural, max(0, self.list.viewport().width() - 2 * self.MARGIN - gaps)
+        )
+
+    def text_colours(self, option):
+        """Colours of the name, the details and the matching letters."""
+        State = QtGui.QStyle
+        selected = bool(option.state & State.State_Selected)
+        key = (
+            selected,
+            bool(option.state & State.State_MouseOver),
+            bool(option.state & State.State_Active),
+        )
+        if key not in self.colours:
+            sample = QtGui.QStyleOptionViewItem(option)
+            sample.rect = QtCore.QRect(0, 0, 40, 20)
+            image = QtGui.QImage(40, 20, QtGui.QImage.Format_RGB32)
+            image.fill(self.back or option.palette.base().color())
+            painter = QtGui.QPainter(image)
+            self.list.style().drawControl(State.CE_ItemViewItem, sample, painter, self.list)
+            painter.end()
+            back = image.pixelColor(20, 10).getRgbF()[:3]
+            palette = option.palette
+            usual = [palette.highlightedText(), palette.text()][not selected :]
+            usual = [brush.color().getRgbF()[:3] for brush in usual] + [(0, 0, 0), (1, 1, 1)]
+            text = next(c for c in usual if table.contrast(c, back) >= 4)
+            dim = tuple(0.65 * t + 0.35 * b for t, b in zip(text, back))
+            match = table.complement(vimui.accent().getRgbF()[:3])
+            # more contrast on the selected row would leave nearly white, like the name
+            match = table.readable(match, back, 3 if selected else 4.5)
+            self.colours[key] = [
+                QtGui.QColor.fromRgbF(*c) for c in (text, table.readable(dim, back, 4), match)
+            ]
+        return self.colours[key]
+
+    def paint(self, painter, option, index):
+        if self.blank or index.row() >= len(self.picker.shown_rows):
+            return
+        option = QtGui.QStyleOptionViewItem(option)
+        self.initStyleOption(option, index)
+        option.text = ""
+        option.state &= ~QtGui.QStyle.State_HasFocus
+        self.list.style().drawControl(QtGui.QStyle.CE_ItemViewItem, option, painter, self.list)
+        row = self.picker.shown_rows[index.row()]
+        places = matched(self.picker.query(), row[0])
+        spans = table.cells(row[0], self.picker.paths)
+        name, dim, match = self.text_colours(option)
+        x = option.rect.left() + self.MARGIN
+        for n, (text, width) in enumerate(zip(self.picker.columns(row), self.widths())):
+            if not width:
+                continue
+            start, end = spans[n] if n < len(spans) else (0, 0)
+            inside = [p - start for p in places if start <= p < end]
+            area = QtCore.QRect(x, option.rect.top(), width, option.rect.height())
+            self.write(painter, area, text, inside, dim if n else name, match)
+            x += width + self.GAP
+
+    def write(self, painter, area, text, places, colour, match):
+        font = self.list.font()
+        shown = QtGui.QFontMetrics(font).elidedText(text, Qt.ElideMiddle, area.width())
+        layout = QtGui.QTextLayout(shown, font)
+        ranges = []
+        for p in table.moved(places, text, shown):
+            part = QtGui.QTextLayout.FormatRange()
+            part.start = len(shown[:p].encode("utf-16-le")) // 2  # as Qt counts
+            part.length = len(shown[p].encode("utf-16-le")) // 2
+            part.format.setForeground(match)
+            ranges.append(part)
+        layout.setFormats(ranges)
+        layout.beginLayout()
+        line = layout.createLine()
+        layout.endLayout()
+        if not line.isValid():
+            return
+        painter.save()
+        painter.setPen(colour)
+        top = area.top() + (area.height() - line.height()) / 2
+        layout.draw(painter, QtCore.QPointF(area.left(), top))
+        painter.restore()
+
+
 class Picker(QtGui.QDialog):
-    """Rows are (text, extra, value). accept_value gets the chosen value."""
+    """Rows are (text, extra, value). accept_value gets the chosen value.
+
+    text is searched. Tabs split it into columns; with paths set, it is a path.
+    extra is one more column, or a tuple of them.
+    """
+
+    paths = False
 
     def __init__(self, title, accept_value, reveal_value=None):
         super().__init__(Gui.getMainWindow())
@@ -52,11 +182,13 @@ class Picker(QtGui.QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.accept_value, self.reveal_value = accept_value, reveal_value
         self.came_from = QtGui.QApplication.focusWidget()
-        self.rows, self.normal = [], False
+        self.rows, self.shown_rows, self.normal = [], [], False
         self.typed, self.sequence = vimline.InsertKeys(), Sequence(keys.active)
         self.results = QtGui.QListWidget()
         self.results.setFocusPolicy(Qt.NoFocus)
-        self.results.setTextElideMode(Qt.ElideMiddle)
+        self.results.setUniformItemSizes(True)
+        self.table = _Columns(self)
+        self.results.setItemDelegate(self.table)
         self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.results.itemClicked.connect(self.choose)
         self.info = QtGui.QLabel()
@@ -72,8 +204,27 @@ class Picker(QtGui.QDialog):
         self.resize(max(500, main.width() * 6 // 10), max(300, main.height() * 6 // 10))
         self.set_normal(False)
 
+    def query(self):
+        return self.prompt.text().strip()
+
+    def columns(self, row):
+        """The texts of a row's columns."""
+        text, extra = row[0], row[1]
+        texts = [text[start:end] for start, end in table.cells(text, self.paths)]
+        return texts + ([extra] if isinstance(extra, str) else list(extra))
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.table.look()
+
+    def changeEvent(self, ev):
+        super().changeEvent(ev)
+        if ev.type() in (QtCore.QEvent.StyleChange, QtCore.QEvent.PaletteChange):
+            if self.isVisible():
+                self.table.look()
+
     def refresh(self, to_top=False):
-        query = self.prompt.text().strip()
+        query = self.query()
         kept = self.results.currentItem()
         kept = None if to_top or kept is None else kept.data(Qt.UserRole)
         if query:
@@ -84,9 +235,12 @@ class Picker(QtGui.QDialog):
         else:
             rows = self.rows
         self.results.clear()
+        self.shown_rows = rows[:SHOWN]
         select = 0
-        for n, (text, extra, value) in enumerate(rows[:SHOWN]):
-            item = QtGui.QListWidgetItem(text + ("    " + extra if extra else ""))
+        for n, row in enumerate(self.shown_rows):
+            text, extra, value = row
+            extra = (extra,) if isinstance(extra, str) else extra
+            item = QtGui.QListWidgetItem("    ".join(x for x in (text, *extra) if x))
             item.setData(Qt.UserRole, value)
             self.results.addItem(item)
             if value == kept:
@@ -315,8 +469,8 @@ def pick_document():
     picker = Picker("Open documents", go_to_document, reveal_document)
     for n in order:
         gui = Gui.getDocument(n)
-        marks = ("[+] " if gui and gui.Modified else "") + ("(current) " if n == active else "")
-        picker.rows.append((docs[n].Label, marks + short(docs[n].FileName), n))
+        marks = ("[+] " if gui and gui.Modified else "") + ("(current)" if n == active else "")
+        picker.rows.append((docs[n].Label, (marks.strip(), short(docs[n].FileName)), n))
     return picker
 
 
@@ -379,6 +533,7 @@ def walk(top):
 
 
 class FilePicker(Picker):
+    paths = True
     SLICE = 0.012  # seconds of searching between key presses
 
     def __init__(self, folder):
@@ -501,8 +656,11 @@ def pick_recent():
     group = App.ParamGet("User parameter:BaseApp/Preferences/RecentFiles")
     names = [group.GetString("MRU%d" % i) for i in range(group.GetInt("RecentFiles", 0))]
     picker = Picker("Recent files", open_file, reveal_file)
+    picker.paths = True
     picker.rows = [
-        (short(n), "", n) for n in names if n.lower().endswith(FILE_TYPES) and os.path.isfile(n)
+        (short(n).replace(os.sep, "/"), "", n)
+        for n in names
+        if n.lower().endswith(FILE_TYPES) and os.path.isfile(n)
     ]
     return picker
 
@@ -591,9 +749,7 @@ def _objects(title, docs, wanted=lambda o: True, extra=None):
         for o in d.Objects:
             if wanted(o):
                 about = extra(o) if extra else o.TypeId.split("::")[-1]
-                picker.rows.append(
-                    (o.Label, "  ".join(x for x in (about, where) if x), (d.Name, o.Name))
-                )
+                picker.rows.append((o.Label, (about, where), (d.Name, o.Name)))
     return picker
 
 
@@ -637,7 +793,7 @@ def command_rows():
             continue
         title = (info.get("menuText") or name).replace("&", "")
         shortcut = info.get("shortcut") or ""
-        rows.append(("%s  (%s)" % (title, name), shortcut, name))
+        rows.append(("%s\t%s" % (title, name), shortcut, name))
     return sorted(rows, key=lambda row: row[0].lower())
 
 
@@ -652,7 +808,7 @@ def pick_command():
 def pick_keys():
     picker = Picker("Keys", None)
     picker.rows = [
-        ("%s   %s" % (shown, about), "[%s]" % title, shown + title)
+        ("%s\t%s" % (shown, about), title, shown + title)
         for title, rows in keys.active.rows(keys.NOTES)
         for shown, about in rows
     ]
@@ -661,6 +817,8 @@ def pick_keys():
 
 @remember
 def pick_picker():
+    from . import vimformula
+
     picker = Picker("Searches", lambda f: f())
     picker.rows = [
         (about, "", f)
@@ -671,6 +829,8 @@ def pick_picker():
             ("Objects in this document", pick_object),
             ("Objects in all documents", pick_object_everywhere),
             ("Objects with errors", pick_error),
+            ("Constraints in this sketch", vimformula.pick_in_sketch),
+            ("Formulas in this document", vimformula.pick_in_document),
             ("Commands", pick_command),
             ("Keys", pick_keys),
         )
