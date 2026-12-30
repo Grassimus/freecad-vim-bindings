@@ -1,0 +1,72 @@
+# AGENTS.md
+
+FreeCAD addon that adds vim-style keyboard control. `docs/SPEC.md` says what it must do; read the section you are changing before you start. Parts marked **Planned** are not built yet. `docs/ROADMAP.md` lists the open work.
+
+## Commands
+
+```sh
+ruff check . && ruff format --check .   # lint
+pytest                                  # pure logic, no FreeCAD needed, < 1 s
+python3 tests/gui/run.py                # real FreeCAD in a throwaway profile, ~1 min
+python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name
+python3 scripts/dev_install.py          # link this repo into FreeCAD's Mod folder
+```
+
+If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. On Linux the GUI tests need `xvfb-run`, or `--show`. On Windows, use `py` instead of `python3`; FreeCAD is found in its install folder, and the tests open a real window.
+
+## Rules that must not break
+
+1. **FreeCAD's shortcuts win in the 3D view.** `Space` is the only key taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The one planned exception is a key that the user maps for `panel="view"` in their own config file.
+2. **While a sketch or tool is being edited, plain letters belong to FreeCAD**, unless the user moved into a panel with Ctrl/Shift+hjkl (`NavFilter.explicit`).
+3. **Enter confirms and Esc cancels a text field from every mode.**
+4. **Unsaved work is never lost silently.** Only commands with `!` and `ZQ` discard changes without asking.
+5. **Document changes can be undone.** Wrap them in `openTransaction` / `commitTransaction`.
+
+## Code map
+
+All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: other addons share that namespace.
+
+| File | Job |
+|---|---|
+| `init_gui.py` | startup |
+| `vimnav.py` | main event filter, panel focus, leader keys; passes keys to the modules below |
+| `vimline.py` | insert, normal and visual mode in single-line text fields |
+| `vimtree.py`, `vimtasks.py`, `vimsheet.py` | model tree and properties, task panel, spreadsheets |
+| `vimcmd.py` | the `:` line; the `COMMANDS` table defines every command |
+| `vimpick.py` | search dialogs: files, documents, objects, commands |
+| `vimmacro.py` | the ten macro slots |
+| `vimui.py` | settings, colours, focus ring, message boxes, and `KEYS`, the help text |
+| `engine.py`, `fuzzy.py` | pure logic: no Qt or FreeCAD imports |
+
+Logic that needs no widget goes into a pure module with a unit test.
+
+## Qt and FreeCAD traps
+
+- A key arrives twice: first as `ShortcutOverride`, then as `KeyPress`. Accept the override to keep FreeCAD's shortcut from firing, and act only on `KeyPress`.
+- Events bubble from child to parent. Ignore those where `w` is not the focus widget, or Enter in a rename field also hits the tree.
+- FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
+- FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
+- A rename starts with the whole name selected, so the first `j` of `jj` overwrites it. `double_escape` restores it.
+- Import Qt from `PySide`, FreeCAD's shim. Only tests may import `PySide6`.
+- Settings live under `User parameter:Plugins/VimBindings`. Do not rename it, or users lose their macro slots.
+- Match letters by `ev.text()`, not by physical key. Every key must also work on keyboard layouts where `[`, `]`, `{`, `}`, `\` and `@` need AltGr and `^` and `~` are dead keys.
+
+## Workflow
+
+1. Work on one roadmap item or issue at a time, on a branch named `feat/...` or `fix/...`. Never commit to `main`.
+2. For a new feature, post a short plan first: the keys, conflicts with existing keys, and the tests. Wait for approval.
+3. For a bug, write a test that fails before you fix it.
+4. Make the smallest change that works. No drive-by refactoring and no new dependencies. Use only what FreeCAD ships.
+5. When a key or command changes, update `KEYS` in `vimui.py`, `docs/SPEC.md`, the README if it lists the key, and `CHANGELOG.md`.
+6. Run all three checks before you say it is done, and report their real output. If one could not run, say so.
+7. List what the user should try by hand. Do not push, merge, tag or release unless asked.
+
+Commit messages: `feat: ...`, `fix: ...`, `docs: ...`, `test: ...`, `refactor: ...` or `chore: ...`, in the imperative.
+
+## Using the FreeCAD MCP server
+
+Use it to look things up in the running program: widget class names, focus, command names, API behaviour. Do not guess those.
+
+- It controls the user's live session. Create your own scratch document, and never change, save or close theirs.
+- It does not replace the tests. Turn anything you learn into a test.
+- FreeCAD loads the addon only at startup. Ask the user to restart it before you judge changed code through MCP.

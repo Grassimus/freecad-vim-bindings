@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Run the GUI tests in the real FreeCAD, with a throwaway user profile.
+
+On Windows the tests open a real FreeCAD window. Leave mouse and keyboard alone.
+
+run.py             behaviour tests, then the shortcut comparison
+run.py -k tree     only the behaviour tests whose name contains "tree"
+run.py --show      use your own display instead of a virtual one
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from freecad_env import GUI, WINDOWS, make_link, mod_folder, program, remove_link  # noqa: E402
+
+# Shortcuts the addon is allowed to take over in the 3D view, on purpose.
+TAKEN = {"Space"}
+
+parser = argparse.ArgumentParser()
+parser.add_argument("-k", default="")
+parser.add_argument("--show", action="store_true")
+args = parser.parse_args()
+args.show = args.show or WINDOWS
+
+
+def start(script, addon=True):
+    """Run a script in a fresh FreeCAD and return the JSON that it writes."""
+    with tempfile.TemporaryDirectory(prefix="vim-bindings-", ignore_cleanup_errors=True) as home:
+        result = Path(home) / "result.json"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+        env |= {
+            "HOME": home,
+            "FREECAD_USER_HOME": home,
+            "RESULT": str(result),
+            "ONLY": args.k,
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        mod = mod_folder(env)
+        if Path(home).resolve() not in mod.resolve().parents:
+            raise SystemExit(f"Stopped: FreeCAD would use your real profile ({mod})")
+        link = mod / ROOT.name
+        if addon:
+            mod.mkdir(parents=True, exist_ok=True)
+            make_link(link, ROOT)
+        command = [program(GUI, "FREECAD"), str(ROOT / "tests/gui" / script)]
+        if not args.show:
+            if not shutil.which("xvfb-run"):
+                raise SystemExit("Install xvfb-run (Arch: xorg-server-xvfb), or use --show")
+            env["QT_QPA_PLATFORM"] = "xcb"
+            env.pop("WAYLAND_DISPLAY", None)
+            command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", *command]
+        try:
+            done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300)
+            output = done.stdout + done.stderr
+        except subprocess.TimeoutExpired as error:
+            output = f"timed out: {error}"
+        finally:
+            if addon:
+                remove_link(link)  # before the temporary folder is deleted
+        if not result.exists():
+            raise SystemExit(f"{script} wrote no result.\n{output[-3000:]}")
+        return json.loads(result.read_text())
+
+
+failed = 0
+for name, problem in start("behaviour.py").items():
+    print("FAIL" if problem else "ok  ", name)
+    if problem:
+        failed += 1
+        print("     " + problem.strip().replace("\n", "\n     "))
+
+if not args.k:
+    before, after = start("shortcuts.py", addon=False), start("shortcuts.py")
+    for workbench, shortcuts in before.items():
+        fired = sum(bool(v) for v in shortcuts.values())
+        lost = {
+            k: (v, after[workbench].get(k))
+            for k, v in shortcuts.items()
+            if after[workbench].get(k) != v and k not in TAKEN
+        }
+        print(
+            "FAIL" if lost or not fired else "ok  ", f"{workbench}: {fired} shortcuts", lost or ""
+        )
+        failed += bool(lost or not fired)
+
+print(f"\n{failed} failed")
+sys.exit(bool(failed))

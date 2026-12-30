@@ -1,2 +1,48 @@
-# freecad-vim-bindings
-FreeCAD-Addon for Vim-style keyboard control
+> [!NOTE]
+> This code is written and reviewed by AI agents. I only look at changes broadly and test the addon in everyday FreeCAD use.
+
+
+# Vim Bindings for FreeCAD
+
+Move between panels, rename objects, edit spreadsheets, find files and run `:` commands without leaving the keyboard. FreeCAD's own shortcuts keep working, including every one in Sketcher except `Space`.
+
+
+
+<!-- TODO: GIF, see docs/ROADMAP.md -->
+
+## Keys
+
+| Keys | Action |
+|---|---|
+| `Ctrl+h j k l` | move between tree, properties, tasks and 3D view |
+| `jj` | insert to normal mode in any text field |
+| `r`, `.`, `v` | in the tree: rename, show or hide, select a range |
+| `Space Space` | switch document |
+| `Space s f` | find and open a file |
+| `Space s c` | search FreeCAD's commands |
+| `Space m 1` … `Space m 0` | run one of ten macros |
+| `:w` `:q` `:wq` `:e` | save, close, both, open |
+| `:%s/old/new/` | rename objects, with live preview |
+
+`:h` lists everything. `Space` is the leader key, so `.` shows and hides objects.
+
+## Install
+
+Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
+
+1. In FreeCAD, open **Edit → Preferences → Addon Manager**.
+2. Add `https://github.com/Grassimus/freecad-vim-bindings` with branch `main` as a custom repository.
+3. Install **Vim Bindings** from **Tools → Addon Manager** and restart.
+
+## Settings
+
+- `:set noring` hides the ring around the focused panel.
+- `:set accent=#cba6f7` sets the highlight colour. `:set accent=` returns to the theme's.
+
+## Development
+
+AI agents write and review the code, and automated tests run it in the real FreeCAD. I don't test all the changes thoroughly by myself. [AGENTS.md](AGENTS.md) has the commands and rules.
+
+## License
+
+[MIT](LICENSE)
