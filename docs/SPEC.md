@@ -31,25 +31,26 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - A panel that the user moved into while editing also gets its plain keys back. Selecting an object in it does not end that.
 - It does not go back if the document changed, if a dialog changed the tab, or if the user is in another panel by then.
 - A ring in the accent colour surrounds the focused panel.
-- `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".
 
 ### Showing and hiding panels
 
-**Planned.** `\` is now the default leader, so the Model panel needs another default key; it is written as `\` here. It works like Neo-tree in kickstart.nvim, and the rest sits in its `<leader>t` "[T]oggle" group.
+This works like a file explorer in nvim, from the 3D view, the panels and an open sketch or tool.
 
 | Keys | Panel |
 |---|---|
-| `\` | Model (tree and properties) |
+| `<leader>e` | Model (tree and properties) |
 | `<leader>tt` | Tasks |
 | `<leader>tc` | Python console |
 | `<leader>tr` | Report view |
 | `<leader>ts` | Selection view |
 
-- `\` outside the tree shows the Model panel if it is hidden, and focuses the selected object. `\` in the tree hides the panel and returns focus to the 3D view.
+- `<leader>e` outside the tree shows the Model panel if it is hidden, and focuses the selected object. `<leader>e` in the tree hides the panel and returns focus to the 3D view.
 - `<leader>t…` shows a hidden panel without moving focus, and hides a visible one. If the hidden panel had focus, focus goes to the 3D view.
+- A panel behind another tab counts as hidden: its key brings it to the front.
+- Focus never ends up in a hidden panel, also not when a dialog or tool closes.
 - Tree and properties share one FreeCAD panel, so they hide together.
 - Panels in FreeCAD's overlay mode toggle too.
-- Hiding Tasks never closes or cancels the tool that is open in it.
+- Hiding Tasks never closes or cancels the tool that is open in it. The next tool that opens shows the panel again.
 
 ### Text fields
 
@@ -64,10 +65,12 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - `j k` move, `l` expands or enters, `h` collapses or goes to the parent, `gg G Ctrl+d Ctrl+u` jump.
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
-- `Enter` currently opens as well. **Planned:** in the tree, Enter expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
+- In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
+- `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
+- If a copy would break a body, or nothing around the selected object can hold it, the result is FreeCAD's own paste. At the top level of a document, copies always go to the bottom: FreeCAD offers no way to change that order.
 - `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
 
 ### Tasks
@@ -89,6 +92,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 | `<leader><leader>` | open documents, most recently used first |
 | `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
 | `<leader>sf`, `<leader>s.` | find files, recent files |
+| `<leader>se`, `<leader>sE` | constraints in the open or selected sketch, formulas in the document |
 | `<leader>sc` | FreeCAD commands |
 | `<leader>sd`, `<leader>q` | objects with errors |
 | `<leader>sk`, `<leader>sh`, `<leader>sr`, `<leader>ss` | keys, help, resume, all searches |
@@ -96,8 +100,13 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - The possible next keys appear at once. An unknown key cancels.
 - Matching is fuzzy with smartcase.
+- Results are a table without lines: name first, details dimmer. Files show name and folder; objects show name, type and, if several documents are searched, the document. The search matches the folder of a file, too.
+- The column widths depend on all rows, so they stay while you type. Long text is shortened in the middle, the name last.
+- The matched letters have the complementary colour of the accent colour, made lighter or darker where it would be hard to read.
 - Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
 - If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
+- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, and constraints and cells that have only a name.
+- Enter on a constraint selects it and makes it visible in the 3D view. A sketch that is open stays open. Enter on a cell opens its spreadsheet there.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
 
 ### Tool keys
@@ -244,7 +253,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | Ctrl+hjkl stays next to Ctrl+w | It works in insert mode, and Ctrl+W may close the window on Linux. |
 | 2026-12-30 | The config file is Python with nvim's names, not Lua | FreeCAD has no Lua, and the addon should have no dependencies. Python keeps the nvim style, loops and functions. |
 | 2026-12-30 | The config file can name the panels `list`, `text`, `picker` and `cmdline` | Otherwise their keys could not be moved. |
-| 2026-12-30 | `\` and `Space t` toggle panels | Same as Neo-tree and the "[T]oggle" group in kickstart.nvim. |
+| 2026-12-30 | `<leader>e` and `<leader>t` toggle panels | `\` is the leader. `<leader>e` is the file explorer in many nvim setups, and `<leader>t` the "[T]oggle" group in kickstart.nvim. |
 | 2026-12-30 | Enter expands or collapses in the tree, `o` opens | Enter is for moving through the tree, `o` for opening. |
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
 

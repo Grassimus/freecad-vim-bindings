@@ -18,8 +18,10 @@ from . import (
     keys,
     vimcmd,
     vimconfig,
+    vimformula,
     vimline,
     vimmacro,
+    vimpanels,
     vimpick,
     vimsheet,
     vimtasks,
@@ -129,6 +131,8 @@ RUN = {  # what the actions without a code do
     "recent_files": vimpick.pick_recent,
     "objects_everywhere": vimpick.pick_object_everywhere,
     "same_name": vimpick.pick_same_name,
+    "formulas_sketch": vimformula.pick_in_sketch,
+    "formulas": vimformula.pick_in_document,
     "commands": vimpick.pick_command,
     "keys": vimpick.pick_keys,
     "resume": vimpick.resume,
@@ -139,9 +143,12 @@ for _slot in vimmacro.SLOTS:
     RUN["macro_assign_" + _slot] = lambda n=_slot: vimmacro.assign(n)
 for _name, _tool in keys.TOOLS.items():
     RUN[_name] = lambda tool=_tool: start_tool(tool)
+for _name in vimpanels.DOCKS:
+    if _name not in RUN:
+        RUN[_name] = lambda n=_name: vimpanels.toggle(n, _filter.focus_view)
 for _name, _function in RUN.items():
     keys.ACTIONS[_name].run = _function
-AT_ONCE = ("toggle_tree", "toggle_visibility")  # open no dialog
+AT_ONCE = ("toggle_visibility", *vimpanels.DOCKS)  # open no dialog
 
 
 def is_editing():
@@ -290,6 +297,9 @@ class NavFilter(QtCore.QObject):
             return
         for w in chain:  # a closed rename field: its list instead
             try:
+                if not vimpanels.on_screen(w):
+                    self.focus_view()
+                    return
                 if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
                     if w is not focus:
                         w.setFocus(Qt.OtherFocusReason)
@@ -426,7 +436,7 @@ class NavFilter(QtCore.QObject):
 
         a, best = rect(here[1]), None
         for panel in panels:
-            if panel is here or panel[2] is None:
+            if panel is here or panel[2] is None or not vimpanels.on_screen(panel[1]):
                 continue
             b = rect(panel[1])
             dx = b.center().x() - a.center().x()
@@ -459,6 +469,13 @@ class NavFilter(QtCore.QObject):
         vimui.message("Focus: " + name)
         self.show_mode()
         return True
+
+    def focus_view(self):
+        """To the 3D view, or whatever is open in its place."""
+        mdi = Gui.getMainWindow().centralWidget()
+        view = next((target for name, _, target in _panels() if name == "View"), mdi)
+        view.setFocus(Qt.OtherFocusReason)
+        self.chosen(view)
 
     def in_tasks(self, w):
         return vimtasks.panel_of(w) is not None
@@ -499,12 +516,32 @@ class NavFilter(QtCore.QObject):
         vimui.which_key(rows)
 
     def toggle_tree(self, w):
-        """Like Neotree reveal: to the selected object, and back again."""
+        """Like a file explorer: to the selected object, or hide the panel."""
         if vimtree.is_tree(w):
-            if App.ActiveDocument is not None:
-                vimpick.focus_view(App.ActiveDocument.Name)
-        else:
-            vimpick.reveal_in_tree()
+            self.tree.stop()
+            vimpanels.hide(vimpanels.dock_of(w), self.focus_view)
+            return
+        view = vimpick.tree_view()
+        if view is None or not vimpanels.on_screen(view):
+            dock = vimpanels.find("toggle_tree")
+            if dock is None:
+                return
+            vimpanels.show(dock)
+            before = self.acted
+
+            def again():
+                view = vimpick.tree_view()
+                if view is None or not vimpanels.on_screen(view):
+                    return
+                if QtGui.QApplication.focusWidget() is not view and self.acted in (before, view):
+                    vimpick.reveal_in_tree()
+
+            # an overlay panel appears late, and loses the focus as it unfolds
+            for delay in (100, 300, 500):
+                QtCore.QTimer.singleShot(delay, again)
+            if vimpick.tree_view() is None:
+                return
+        vimpick.reveal_in_tree()
 
     def toggle_visibility(self):
         w = QtGui.QApplication.focusWidget()
