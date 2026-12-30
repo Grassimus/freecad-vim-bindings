@@ -68,6 +68,8 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - In properties, Enter still edits the value.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
+- `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
+- If a copy would break a body, or nothing around the selected object can hold it, the result is FreeCAD's own paste. At the top level of a document, copies always go to the bottom: FreeCAD offers no way to change that order.
 - `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
 
 ### Tasks

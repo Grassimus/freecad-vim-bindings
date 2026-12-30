@@ -4,7 +4,7 @@
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimui
+from . import vimpaste, vimui
 
 Qt = QtCore.Qt
 QItemSelectionModel = QtCore.QItemSelectionModel
@@ -196,9 +196,24 @@ class TreeKeys(QtCore.QObject):
             # later, because a command may open a dialog
             QtCore.QTimer.singleShot(0, lambda: self.run(view, k))
 
+    def run(self, view, k):
+        if k != "p":
+            Gui.runCommand(COMMANDS[k])
+        elif vimpaste.paste():
+            # the tree shows a new selection a moment later
+            QtCore.QTimer.singleShot(200, lambda: self.to_selection(view))
+
     @staticmethod
-    def run(_view, k):
-        Gui.runCommand(COMMANDS[k])
+    def to_selection(view):
+        """Put the cursor on the last selected item."""
+        try:
+            model = view.selectionModel()
+            rows = model.selectedRows()
+            if rows and not model.isSelected(view.currentIndex()):
+                last = max(rows, key=lambda i: view.visualRect(i).top())
+                model.setCurrentIndex(last, QItemSelectionModel.NoUpdate)
+        except RuntimeError:
+            pass  # the tree is gone
 
     @staticmethod
     def cut():

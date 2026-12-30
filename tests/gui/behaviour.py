@@ -17,7 +17,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimpick, vimsheet, vimui  # noqa: E402
+from freecad.vim_bindings import (
+    vimcmd,
+    vimconfig,
+    vimmacro,
+    vimnav,
+    vimpaste,
+    vimpick,
+    vimsheet,
+    vimui,
+)  # noqa: E402
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
@@ -304,6 +313,132 @@ def test_tree_next_match():
     for typed, item in (("n", "Gear"), ("n", "Gear2"), ("N", "Gear"), ("nn", "Gear")):
         keys(typed, 60)
         equal((typed, current_item()), (typed, item))
+
+
+def yank(label):
+    """Copy an object with the tree's key, and accept FreeCAD's question about what it needs."""
+    tree_at(label)
+    wait(300)  # FreeCAD enables its commands a moment after the selection
+
+    def accept(left=40):
+        if dialog():
+            dialog().accept()
+        elif left:
+            QtCore.QTimer.singleShot(50, lambda: accept(left - 1))
+
+    accept()
+    keys(key("tree_copy"), 100)
+    wait(2200)
+
+
+def put(label):
+    tree_at(label)
+    wait(300)
+    keys(key("tree_paste"), 100)
+    wait(700)
+
+
+def names(container):
+    return [o.Name for o in container.Group]
+
+
+def test_paste_next_to_the_selected_object():
+    doc = document("A")
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    part = doc.addObject("App::Part", "Part")
+    for name in ("One", "Two"):
+        group.addObject(doc.addObject("Part::Box", "G" + name))
+        part.addObject(doc.addObject("Part::Box", "P" + name))
+    doc.recompute()
+    yank("A")
+    for target, container, expected in (
+        ("GOne", group, ["GOne", "A001", "GTwo"]),
+        ("Group", group, ["GOne", "GTwo", "A001"]),
+        ("POne", part, ["POne", "A001", "PTwo"]),
+        ("Part", part, ["POne", "PTwo", "A001"]),
+    ):
+        steps, before = doc.UndoCount, names(container)
+        put(target)
+        equal((target, names(container)), (target, expected))
+        equal((selected(), current_item(), focus()), (["A001"], "A001", "TreeWidget"))
+        equal(doc.UndoCount, steps + 1)
+        keys(key("tree_undo"), 400)
+        equal((names(container), doc.getObject("A001")), (before, None))
+    put("A")  # not in any container
+    equal((names(group), names(part)), (["GOne", "GTwo"], ["POne", "PTwo"]))
+    equal(selected(), ["A001"])
+
+
+def test_paste_after_cut():
+    doc = document()
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    for name in "ABC":
+        group.addObject(doc.addObject("Part::Box", name))
+    doc.recompute()
+    wait(500)  # until the tree shows them
+    tree_at("C")
+    wait(300)
+    keys(key("tree_cut"), 600)
+    equal(names(group), ["A", "B"])
+    keys(key("tree_paste"), 800)  # FreeCAD selected B
+    equal((names(group), selected()), (["A", "B", "C"], ["C"]))
+    tree_at("C")
+    wait(300)
+    keys(key("tree_cut"), 600)
+    put("A")
+    equal((names(group), selected()), (["A", "C", "B"], ["C"]))
+
+
+def body_with_pads(doc, name, *centres):
+    body = doc.addObject("PartDesign::Body", name)
+    for n, x in enumerate(centres, 1):
+        sketch = body.newObject("Sketcher::SketchObject", "%sSketch%d" % (name, n))
+        sketch.addGeometry(Part.Circle(App.Vector(x, 0, 0), App.Vector(0, 0, 1), 5))
+        pad = body.newObject("PartDesign::Pad", "%sPad%d" % (name, n))
+        pad.Profile, pad.Length = sketch, 5
+    doc.recompute()
+    wait(500)  # until the tree shows them
+    return body
+
+
+def test_paste_in_a_body():
+    doc = document()
+    body = body_with_pads(doc, "B", 0, 3)
+    old = names(body)
+    yank("BPad1")
+    for target, at, tip in (("BPad1", 2, "BPad2"), ("BPad2", 4, None), ("B", 4, None)):
+        steps = doc.UndoCount
+        put(target)
+        copy = Gui.Selection.getSelection()[0]
+        equal((target, copy.TypeId), (target, "PartDesign::Pad"))
+        sketch = copy.Profile[0].Name
+        equal(sketch in old, False)
+        equal((target, names(body)), (target, old[:at] + [sketch, copy.Name] + old[at:]))
+        equal((target, body.Tip.Name), (target, tip or copy.Name))
+        equal(copy.BaseFeature.Name, old[at - 1])
+        equal([o.Name for o in doc.Objects if not o.isValid()], [])
+        equal(doc.UndoCount, steps + 1)
+        keys(key("tree_undo"), 500)
+        equal((names(body), body.Tip.Name), (old, "BPad2"))
+        equal(doc.BPad2.BaseFeature.Name, "BPad1")
+
+
+def test_paste_never_breaks_a_body():
+    doc = document()
+    body = body_with_pads(doc, "B", 0)
+    body_with_pads(doc, "Far", 100)
+    body.AllowCompound = False  # so that a second solid is an error
+    doc.recompute()
+    wait(500)
+    yank("FarPad1")
+    steps = doc.UndoCount
+    put("BPad1")
+    equal((names(body), body.Tip.Name), (["BSketch1", "BPad1"], "BPad1"))
+    equal(body.isValid() and doc.BPad1.isValid(), True)
+    equal(vimpaste._command.failed, True)
+    copy = Gui.Selection.getSelection()[0]
+    equal((copy.TypeId, copy.getParentGeoFeatureGroup()), ("PartDesign::Pad", None))
+    equal(doc.UndoCount, steps + 1)
 
 
 def test_tree_cut_and_paste():
