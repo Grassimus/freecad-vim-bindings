@@ -27,6 +27,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - Ctrl+w and then `h j k l` focuses the nearest panel in that direction: tree, properties, tasks, 3D view or spreadsheet. Ctrl+hjkl does the same in one step, also in insert mode, and where FreeCAD uses Ctrl+W.
 - Going back prefers the panel you came from.
 - When a dialog, a sketch or a tool closes, by OK or by Cancel, the focus goes back to where the user last pressed a key or clicked before it opened. The same happens after a visit to another program.
+- A panel that the user moved into while editing also gets its plain keys back. Selecting an object in it does not end that.
 - It does not go back if the document changed, if a dialog changed the tab, or if the user is in another panel by then.
 - A ring in the accent colour surrounds the focused panel.
 - `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".

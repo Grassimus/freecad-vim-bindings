@@ -302,9 +302,13 @@ class SearchField(QtGui.QLineEdit):
         self.setFocus()
 
     def jump(self, text):
+        from . import vimnav
+
+        explicit = vimnav.explicit()
         self.keys.query, self.jumping = text, True
         self.keys.find(self.view, QtCore.QModelIndex(self.start), not self.keys.backwards)
         self.setFocus()  # FreeCAD focuses the view of the selected object
+        vimnav.allow_keys(explicit)
         self.jumping = False
 
     def event(self, ev):

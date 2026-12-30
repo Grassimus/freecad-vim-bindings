@@ -14,6 +14,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 
 ### Fixed
 - After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet.
+- While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
 - `/` in the tree keeps the focus while you type.
 - `dd`, `x`, `s` and `cc` in spreadsheets empty or replace the cell, which keeps its alias and format.
 - `G` and `N` in the tree no longer extend the selection.

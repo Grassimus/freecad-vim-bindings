@@ -123,6 +123,7 @@ class NavFilter(QtCore.QObject):
         self.explicit = None  # panel entered with Ctrl/Shift+hjkl
         self.focused = None  # panel that gets the focus ring
         self.ring = vimui.CursorFrame(self.ring_spot, self, ring=True)
+        self.acted_explicit = None  # self.explicit at that time
         self.acted = None  # where the user last pressed a key or clicked
         self.left = None  # where to return after a dialog
         self.tool_from = None  # where to return after a sketch or tool
@@ -138,15 +139,28 @@ class NavFilter(QtCore.QObject):
     def chosen(self, w):
         """The user is in this widget: they pressed a key or clicked there."""
         if w.window() is Gui.getMainWindow() and not w.property("vim_off"):
-            self.acted = w
+            self.acted, self.acted_explicit = w, self.explicit
 
     def place_of(self, w):
-        """(widget and its parents, document) to return to later."""
+        """(widget and its parents, document, explicit) to return to later."""
         chain, main = [], Gui.getMainWindow()
+        explicit = self.acted_explicit if w is self.acted else self.explicit
         while w is not None and w is not main:
             chain.append(w)
             w = w.parentWidget()
-        return chain, App.ActiveDocument and App.ActiveDocument.Name
+        return chain, App.ActiveDocument and App.ActiveDocument.Name, explicit
+
+    def allow_keys(self, panel):
+        """While editing, let the panel with the focus have the plain keys again."""
+        focus = QtGui.QApplication.focusWidget()
+        try:
+            if panel is not None and focus is not None:
+                if panel is focus or panel.isAncestorOf(focus):
+                    self.explicit = panel
+                    self.show_mode()
+                    self.tasks.frame.update()
+        except RuntimeError:
+            pass  # closed in the meantime
 
     def watch_tool(self):
         """Note where the user was when a sketch or tool opened."""
@@ -172,7 +186,7 @@ class NavFilter(QtCore.QObject):
 
     def go_back(self, place):
         """Focus the place again, unless the user is in another panel by now."""
-        chain, doc = place
+        chain, doc, explicit = place
         if doc != (App.ActiveDocument and App.ActiveDocument.Name):
             return
         mdi, focus = Gui.getMainWindow().centralWidget(), QtGui.QApplication.focusWidget()
@@ -184,9 +198,8 @@ class NavFilter(QtCore.QObject):
             try:
                 if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
                     if w is not focus:
-                        explicit = self.explicit
                         w.setFocus(Qt.OtherFocusReason)
-                        self.explicit = explicit
+                    self.allow_keys(explicit)
                     return
             except RuntimeError:
                 pass
@@ -217,6 +230,8 @@ class NavFilter(QtCore.QObject):
         (place, state), self.left = self.left, None
         if Gui.getMainWindow().centralWidget().isAncestorOf(new) and state == self.view_state():
             QtCore.QTimer.singleShot(0, lambda: self.go_back(place))
+        else:  # the focus is back already
+            QtCore.QTimer.singleShot(0, lambda: self.allow_keys(place[2]))
 
     def attach(self, old, new):
         if old is not None:
@@ -321,11 +336,12 @@ class NavFilter(QtCore.QObject):
         self.previous = here[1]
         self.explicit = container if name != "View" else None
         target.setFocus(Qt.ShortcutFocusReason)
-        self.chosen(target)
         if vimtree.is_list(target) and not target.currentIndex().isValid():
             target.setCurrentIndex(target.model().index(0, 0))
+            self.allow_keys(container if name != "View" else None)
         if self.in_tasks(target):
             self.tasks.enter(container)
+        self.chosen(QtGui.QApplication.focusWidget() or target)
         vimui.message("Focus: " + name)
         self.show_mode()
         return True
@@ -541,7 +557,9 @@ class NavFilter(QtCore.QObject):
         if table is not None:
             self.sheet.key(table, code)
         elif panel in ("tree", "properties"):
+            explicit = self.explicit
             self.tree.key(w, code)
+            self.allow_keys(explicit)  # selecting visits the 3D view and comes back
         else:
             self.tasks.key(w, code)
         return True
@@ -597,9 +615,20 @@ def move_focus(source, direction):
 
 
 def chosen(w):
-    """The addon moved the focus here on purpose."""
+    """A key of the addon moved the focus here on purpose."""
     if _filter is not None:
+        if vimtree.is_list(w):
+            _filter.allow_keys(w)
         _filter.chosen(w)
+
+
+def explicit():
+    return _filter and _filter.explicit
+
+
+def allow_keys(panel):
+    if _filter is not None:
+        _filter.allow_keys(panel)
 
 
 def leave_visual():

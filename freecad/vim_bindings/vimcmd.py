@@ -604,7 +604,10 @@ class CommandLine(QtGui.QFrame):
     def __init__(self, text=""):
         main = Gui.getMainWindow()
         super().__init__(main)
+        from . import vimnav
+
         self.came_from = QtGui.QApplication.focusWidget()
+        self.explicit = vimnav.explicit()
         self.setObjectName("VimCommandLine")
         self.setFrameShape(QtGui.QFrame.StyledPanel)
         self.setAttribute(Qt.WA_StyledBackground)
@@ -676,7 +679,10 @@ class CommandLine(QtGui.QFrame):
         if self.prompt.hasFocus():
             try:
                 if self.came_from is not None:
+                    from . import vimnav
+
                     self.came_from.setFocus(Qt.OtherFocusReason)
+                    vimnav.allow_keys(self.explicit)
                 elif App.ActiveDocument is not None:
                     vimpick.focus_view(App.ActiveDocument.Name)
             except RuntimeError:

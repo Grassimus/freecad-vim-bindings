@@ -14,7 +14,7 @@ from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import app, equal, focus, keys, launch, main, view_3d, wait  # noqa: E402
+from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
 from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimsheet, vimui  # noqa: E402
@@ -329,8 +329,30 @@ def test_to_the_tree_and_back():
     equal(focus(), "View3DInventorViewer")
 
 
-def close_next_dialog(after=300):
-    QtCore.QTimer.singleShot(after, lambda: dialog() and dialog().reject())
+def close_next_dialog(tries=100):
+    """Close the next dialog a moment after it opened, however long that takes."""
+
+    def look(left):
+        if dialog():
+            QtCore.QTimer.singleShot(100, lambda: dialog() and dialog().reject())
+        elif left:
+            QtCore.QTimer.singleShot(50, lambda: look(left - 1))
+
+    look(tries)
+
+
+def give_up(name, seconds=60):
+    """End FreeCAD if a test waits for a dialog that nobody closes."""
+
+    def stop():
+        w = dialog()
+        finish({name: "Stuck. Open dialog: %s" % (w and w.windowTitle())})
+
+    timer = QtCore.QTimer(app)
+    timer.setSingleShot(True)
+    timer.timeout.connect(stop)
+    timer.start(seconds * 1000)
+    return timer
 
 
 def test_focus_returns_after_a_dialog():
@@ -354,7 +376,7 @@ def test_focus_returns_after_a_dialog():
                 start = app.focusWidget()
                 close_next_dialog()
                 act()
-                wait(500)
+                wait(900)
                 equal((view, name, focus()), (view, name, panel))
                 equal(app.focusWidget() is start, True)
 
@@ -556,6 +578,96 @@ def test_focus_returns_after_a_tool_over_a_spreadsheet():
     keys(key("tree_open"), 900)
     close_tool("Cancel")
     equal((vimnav.tool_open(), app.focusWidget() is tree), (False, True))
+
+
+def check_keys_reach_the_tree_after_popups(edited):
+    """The user moved into the tree while something is edited. Its keys must stay."""
+    pad_document()
+    Gui.ActiveDocument.setEdit(edited)
+    wait(900)
+    for name, act in (
+        ("search", lambda: keys(key("commands") + "x", 60) or dialog().reject()),
+        ("help", lambda: close_next_dialog() or vimcmd.execute("help")),
+        ("FreeCAD's dialog", lambda: close_next_dialog() or Gui.runCommand("Std_DlgParameter")),
+        ("command line", lambda: keys(":x\x1b\x1b", 60)),
+        ("command", lambda: keys(":pwd\r", 60)),
+        ("tree search", lambda: keys("/Other\x1b", 60)),
+        ("rename", lambda: keys(key("tree_rename") + "x\x1b\x1b", 60)),
+        ("object search", lambda: keys(key("objects") + "Other\r", 60)),
+    ):
+        view_3d().setFocus()
+        wait(100)
+        vimnav.move_focus(view_3d(), "h")
+        if focus() != "TreeWidget":
+            keys("^k", 100)
+        equal((name, focus()), (name, "TreeWidget"))
+        keys("ggj", 60)
+        equal((name, current_item()), (name, "Other"))
+        act()
+        wait(600)
+        equal((name, focus(), vimnav.is_editing()), (name, "TreeWidget", True))
+        keys("gg", 60)
+        first = current_item()
+        keys("j", 60)
+        second = current_item()
+        keys("j", 60)  # selecting an object must not end it
+        equal((name, len({first, second, current_item()})), (name, 3))
+        equal((name, focus(), vimnav.is_editing()), (name, "TreeWidget", True))
+
+
+def test_keys_reach_the_tree_after_popups_in_a_sketch():
+    check_keys_reach_the_tree_after_popups("S")
+
+
+def test_keys_reach_the_tree_after_popups_in_a_pad():
+    check_keys_reach_the_tree_after_popups("Pad")
+
+
+def test_entering_a_tree_without_a_current_row_in_a_sketch():
+    pad_document()
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    tree = next(p[2] for p in vimnav._panels() if p[0] == "Tree")
+    tree.setCurrentItem(None)
+    view_3d().setFocus()
+    wait(100)
+    vimnav.move_focus(view_3d(), "h")
+    equal((focus(), vimnav.explicit() is tree), ("TreeWidget", True))
+    keys("ggj", 60)
+    equal(current_item(), "Other")
+
+
+def test_only_the_entered_panel_gets_the_keys_in_a_sketch():
+    pad_document()
+    tree = tree_at("Other")
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    tree.setFocus()  # not entered with a window key
+    row = current_item()
+    keys("j", 100)
+    equal(current_item(), row)
+    vimnav.move_focus(tree, "j")
+    keys("^k", 100)
+    keys("ggj", 100)
+    equal((focus(), current_item()), ("TreeWidget", "Other"))
+    keys("^j", 100)
+    equal(focus(), "PropertyEditor")
+    close_next_dialog()
+    Gui.runCommand("Std_DlgParameter")
+    wait(500)
+    rows = []
+    for _ in range(3):
+        rows.append(app.focusWidget().currentIndex())
+        keys("j", 60)
+    equal((focus(), len({(i.row(), i.internalId()) for i in rows})), ("PropertyEditor", 3))
+    view_3d().setFocus()
+    QtTest.keyClick(view_3d(), QtCore.Qt.Key_Shift)  # the user is here now
+    wait(100)
+    equal((vimnav.explicit(), vimnav._filter.plain_keys_allowed(tree)), (None, False))
+    close_next_dialog()
+    Gui.runCommand("Std_DlgParameter")
+    wait(500)
+    equal((focus(), vimnav.explicit()), ("View3DInventorViewer", None))
 
 
 def test_focus_returns_when_it_moved_before_the_dialog():
@@ -826,11 +938,13 @@ def run():
         number += 1
         if part and number % int(part.split("/")[1]) != int(part.split("/")[0]) - 1:
             continue
+        timer = give_up(name)
         try:
             test()
             result[name] = ""
         except Exception:
             result[name] = traceback.format_exc()
+        timer.stop()
         use_config(ORIGINAL_CONFIG)
         vimui.hide_box()
         while dialog():
