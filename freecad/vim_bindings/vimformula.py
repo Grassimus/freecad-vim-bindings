@@ -70,7 +70,9 @@ def pick_in_sketch():
             return None
         sketch = chosen[0]
     picker = vimpick.Picker("Constraints in " + sketch.Label, open_formula)
-    _add(picker, sketch, _constraints(sketch, True))
+    rows = _constraints(sketch, True)
+    # the title names the sketch, so that column stays empty
+    _add(picker, sketch, [(t.rpartition("\t")[0] + "\t", v, n) for t, v, n in rows])
     return picker
 
 

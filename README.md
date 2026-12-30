@@ -20,6 +20,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `\\` | switch document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
+| `\se`, `\sE` | find a constraint in this sketch, a formula in the document |
 | `\sc` | search FreeCAD's commands |
 | `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |

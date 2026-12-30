@@ -13,6 +13,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `Ctrl+q` leaves a sketch or cancels a tool, on Windows. `fc.leave_editing` maps it elsewhere.
 - `Enter` in an object search opens the object, and `Shift+Enter` shows it in the tree. `:set noautocancel` keeps an open tool.
 - Search results are a table: name first, details in aligned, dimmer columns. The matching letters have the complementary colour of the accent colour.
+- Find a formula by fuzzy search: `<leader>se` in the open sketch, `<leader>sE` in the whole document.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed

@@ -590,9 +590,9 @@ def test_search_formulas_in_a_sketch():
     keys(key("formulas_sketch"), 200)
     equal((dialog(), "select a sketch" in shown_error() + status()), (None, True))
     rows = [
-        ("S  side", "10.00 mm"),
-        ("S  Constraint3  = Sheet.width / 2", "10.00 mm"),
-        ("S  Constraint4", "10.00 mm"),
+        ("side\t\t", "10.00 mm"),
+        ("Constraint3\tSheet.width / 2\t", "10.00 mm"),
+        ("Constraint4\t\t", "10.00 mm"),
     ]
     Gui.ActiveDocument.setEdit("S")
     wait(900)
@@ -637,14 +637,16 @@ def test_search_formulas_in_the_document():
     view_3d().setFocus()
     equal(
         sorted(found_rows("formulas")),
-        [
-            ("Other  Placement.Base.z  = Sheet.width", "20"),
-            ("Pad  Length  = Sheet.width / 5", "4.00 mm"),
-            ("S  Constraint3  = Sheet.width / 2", "10.00 mm"),
-            ("S  side", "10.00 mm"),
-            ("Sheet  A1 width", "20"),
-            ("Sheet  C12  = A1 / 4", "5"),
-        ],
+        sorted(
+            [
+                ("Placement.Base.z\tSheet.width\tOther", "20"),
+                ("Length\tSheet.width / 5\tPad", "4.00 mm"),
+                ("Constraint3\tSheet.width / 2\tS", "10.00 mm"),
+                ("side\t\tS", "10.00 mm"),
+                ("A1 width\t\tSheet", "20"),
+                ("C12\tA1 / 4\tSheet", "5"),
+            ]
+        ),
     )
     equal((focus(), selected()), ("View3DInventorViewer", []))
     search("formulas", "Pad Length", "\n")

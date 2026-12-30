@@ -20,8 +20,7 @@ def constraint_index(path, names):
 
 def row(formula, name, obj, shown, value):
     """A row for the search dialog. All but the shown value can be searched."""
-    text = "%s  %s" % (obj, name)
-    return (text + "  = " + formula if formula else text, shown, value)
+    return "\t".join((name, formula or "", obj)), shown, value
 
 
 def constraint_rows(obj, constraints, expressions, everything):
