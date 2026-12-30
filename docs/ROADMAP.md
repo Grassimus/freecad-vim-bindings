@@ -85,6 +85,16 @@ Shows why a row was found: the letters that match the query stand out.
 - [ ] Long lists stay as fast as now.
 - [ ] A unit test checks which letters match, and a GUI test checks the pixels.
 
+### 15. Show search results as a table
+Each row is one line of text today: the name, some spaces and the details. Nothing lines up, which looks crowded, above all in the file search and in the search through all documents.
+- [ ] Results are in aligned columns without visible lines, with some space between columns and rows.
+- [ ] Files: name, folder. Objects: name, type, and the document if several are searched. The other searches get fitting columns, too.
+- [ ] The name comes first and stands out; the details are dimmer.
+- [ ] Text that is too long is shortened with `…`: a folder in the middle, so that its start and end stay visible. The name is shortened last.
+- [ ] The columns do not jump while you type, and fit when the window is resized.
+- [ ] It is readable in light and dark themes, and works with the highlighted letters (item 14).
+- [ ] Long lists stay as fast as now, and a GUI test checks that the columns line up.
+
 ## Known bugs
 
 None at the moment.
