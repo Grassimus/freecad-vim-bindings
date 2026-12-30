@@ -18,6 +18,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `p` in the tree pastes next to the selected object, in the same folder, part or body.
 - `Enter` in the tree expands and collapses; `o` opens.
 - Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
+- A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed

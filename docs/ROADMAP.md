@@ -20,15 +20,6 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ## 0.2.0
 
-### 11. Key editor in the settings
-A page in FreeCAD's preferences that lists every key and can change it, for people who do not want to write an `init.py`.
-- [ ] Whatever the user changed wins over the defaults. If the page and `init.py` set the same key, the later change wins.
-- [ ] Its changes are stored in FreeCAD's settings. The addon never rewrites the user's `init.py`.
-- [ ] It lists all actions with their keys, can be searched, and shows which keys come from `init.py`.
-- [ ] It records a new key by pressing it, and warns about conflicts with the addon and with FreeCAD.
-- [ ] A single key or all keys can be reset to the defaults.
-- [ ] Changes work without a restart.
-
 ### 14. Highlight the matching letters in the tree's `/` search
 The search dialogs do it already. The tree is FreeCAD's own widget, so it needs its own way of painting.
 - [ ] The matching letters have the same colour as in the search dialogs, and disappear when the search ends.

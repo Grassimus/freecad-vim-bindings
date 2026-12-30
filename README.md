@@ -48,6 +48,8 @@ Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
 
 Change any key in a Python file that reads like an nvim config. `:config` creates and opens it, `:source` reads it again.
 
+You can change every key in FreeCAD's preferences, under Vim Bindings. Or write a config file:
+
 - Linux: `~/.config/freecad-vim/init.py`
 - Windows: `%LOCALAPPDATA%\freecad-vim\init.py`
 
