@@ -453,6 +453,24 @@ def reveal_file(path):
         reveal_document(name)
 
 
+def import_file(path):
+    suffix = path.rsplit(".", 1)[-1].lower()
+    modules = App.getImportType(suffix)
+    if not modules:
+        raise RuntimeError("FreeCAD cannot open this file type")
+    # FreeCAD's first choice for IGES, ImportGui, gives an empty document in 1.1.1
+    name = "Part" if suffix in ("iges", "igs") else modules[0]
+    draft = App.ParamGet("User parameter:BaseApp/Preferences/Mod/Draft")
+    asks = suffix == "dxf" and draft.GetBool("dxfShowDialog", True)
+    if asks:
+        draft.SetBool("dxfShowDialog", False)
+    try:
+        __import__(name, fromlist=["open"]).open(path)
+    finally:
+        if asks:
+            draft.SetBool("dxfShowDialog", True)
+
+
 def open_file(path):
     name = document_of(path)
     if name is not None:
@@ -464,10 +482,7 @@ def open_file(path):
         if path.lower().endswith(".fcstd"):
             Gui.loadFile(path)  # also adds it to FreeCAD's recent files
         else:  # directly, without FreeCAD's import settings dialog
-            modules = App.getImportType(path.rsplit(".", 1)[-1])
-            if not modules:
-                raise RuntimeError("FreeCAD cannot open this file type")
-            __import__(modules[0], fromlist=["open"]).open(path)
+            import_file(path)
         added = [n for n in App.listDocuments() if n not in before]
         if path.lower().endswith(".fcstd"):
             added = [

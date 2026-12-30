@@ -188,6 +188,99 @@ def test_find_file():
     equal(App.ActiveDocument.Label, "motor_bracket")
 
 
+DXF = """0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC
+0\nSECTION\n2\nENTITIES
+0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n30\n0.0\n11\n10.0\n21\n5.0\n31\n0.0
+0\nENDSEC\n0\nEOF\n"""
+
+
+def check_opens(suffix, write):
+    """The file search opens this type: a document, its 3D view and no dialog."""
+    path = os.path.join(FOLDER, "part_%s.%s" % (suffix, suffix))
+    write(path)
+    box = document("Box")
+    before, dialogs = set(App.listDocuments()), []
+
+    def close_dialogs():  # it would block FreeCAD, and this test
+        w = app.activeModalWidget()
+        if w is not None:
+            texts = [t.text()[:200] for t in w.findChildren(QtGui.QLabel)]
+            dialogs.append((w.metaObject().className(), w.windowTitle(), texts))
+            w.close()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(close_dialogs)
+    timer.start(200)
+    vimpick.open_file(path)
+    wait(900)
+    timer.stop()
+    equal(dialogs, [])
+    equal(app.overrideCursor(), None)
+    new = [App.getDocument(n) for n in App.listDocuments() if n not in before]
+    equal((len(new), App.ActiveDocument is box), (1, False))
+    equal((App.ActiveDocument, len(new[0].Objects) > 0), (new[0], True))
+    equal(isinstance(app.focusWidget(), QtGui.QGraphicsView), True)
+    w = app.focusWidget()
+    while not isinstance(w, QtGui.QMdiSubWindow):
+        w = w.parentWidget()
+    equal(w.windowTitle().split(" : ")[0], new[0].Label)
+
+
+def write_shape(path):
+    Part.makeBox(10, 20, 30).exportBrep(path)
+
+
+def write_iges(path):
+    Part.makeBox(10, 20, 30).exportIges(path)
+
+
+def write_step(path):
+    Part.makeBox(10, 20, 30).exportStep(path)
+
+
+def write_mesh(path):
+    import MeshPart
+
+    MeshPart.meshFromShape(Shape=Part.makeBox(10, 20, 30), LinearDeflection=1).write(path)
+
+
+def write_dxf(path):
+    with open(path, "w") as f:
+        f.write(DXF)
+
+
+def test_open_step():
+    check_opens("step", write_step)
+
+
+def test_open_iges():
+    check_opens("iges", write_iges)
+    check_opens("igs", write_iges)
+
+
+def test_open_brep():
+    check_opens("brep", write_shape)
+    check_opens("brp", write_shape)
+
+
+def test_open_stl():
+    check_opens("stl", write_mesh)
+
+
+def test_open_3mf():
+    check_opens("3mf", write_mesh)
+
+
+def test_open_obj():
+    check_opens("obj", write_mesh)
+
+
+def test_open_dxf():
+    draft = App.ParamGet("User parameter:BaseApp/Preferences/Mod/Draft")
+    check_opens("dxf", write_dxf)
+    equal(draft.GetBool("dxfShowDialog", True), True)  # the user's setting is untouched
+
+
 def test_write_and_quit():
     doc = document("A")
     path = FOLDER + "/saved.FCStd"
