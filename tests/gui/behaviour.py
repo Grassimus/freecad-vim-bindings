@@ -410,6 +410,8 @@ def test_enter_expands_and_collapses_in_the_tree():
         group.addObject(doc.addObject("Part::Box", name))
     doc.recompute()
     wait(500)
+    if all(m.name != "tree_toggle" for m in keys_module.active.mappings):
+        use_config(None)  # the user's file has another job for Enter
     toggle = key("tree_toggle")
     tree = tree_at("Group")
     item = tree.currentItem()
@@ -1666,6 +1668,10 @@ def test_a_late_window_activation_does_not_take_the_focus():
             equal(where, (edited, delay, "TreeWidget", True))
     # but the user may leave at once
     leave_search("objects")
+    for _ in range(50):  # drawing a sketch can delay the return
+        if focus() == "TreeWidget":
+            break
+        wait(10)
     keys("^l", 500)
     equal(focus(), "View3DInventorViewer")
 
