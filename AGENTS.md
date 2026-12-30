@@ -11,7 +11,7 @@ python3 tests/gui/run.py                # real FreeCAD in a throwaway profile, ~
 python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name
 python3 tests/gui/run.py --part 1/2     # half of them; run 2/2 at the same time
 python3 tests/gui/run.py --shortcuts    # only the shortcut comparison
-python3 tests/gui/run.py --config F     # with F as the user's config file
+python3 tests/gui/run.py --config F     # with F as the user's config file; add --no-defaults to test F alone
 python3 scripts/dev_install.py          # link this repo into FreeCAD's Mod folder
 ```
 

@@ -3,6 +3,7 @@
 
 import json
 import os
+import sys
 import traceback
 
 import FreeCADGui as Gui
@@ -54,6 +55,15 @@ def finish(result):
     os._exit(0)  # skip FreeCAD's questions about unsaved documents
 
 
+def drop_defaults():
+    """Leave only the keys of the config file (run.py --no-defaults)."""
+    keys = sys.modules.get("freecad.vim_bindings.keys")
+    if keys and os.environ.get("NO_DEFAULTS"):
+        keys.DEFAULTS.clear()
+        keys.GROUPS.clear()
+        sys.modules["freecad.vim_bindings.vimconfig"].load()
+
+
 def launch(function):
     """Call function once FreeCAD is up, and always write a result."""
 
@@ -61,6 +71,7 @@ def launch(function):
         try:
             main.resize(1400, 900)
             main.activateWindow()
+            drop_defaults()
             result = function()
         except Exception:
             result = {"setup": traceback.format_exc()}

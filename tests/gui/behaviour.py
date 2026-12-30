@@ -536,7 +536,7 @@ def test_config_command_creates_an_example():
         vimcmd.ask, vimconfig.open_editor = ask, editor
 
 
-def test_help_lists_every_key():
+def test_config_keys_are_in_the_help():
     use_config('vim.keymap.set("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")')
     text = vimui.help_html()
     for part in ("Space s f", "Space p", "[P]ad", "Ctrl+h", "jj", "gg", "ZZ"):
@@ -550,6 +550,8 @@ def run():
     for name, test in list(globals().items()):
         if not name.startswith("test_") or os.environ.get("ONLY", "") not in name:
             continue
+        if os.environ.get("NO_DEFAULTS") and name.startswith("test_config"):
+            continue  # these replace the config file
         number += 1
         if part and number % int(part.split("/")[1]) != int(part.split("/")[0]) - 1:
             continue
