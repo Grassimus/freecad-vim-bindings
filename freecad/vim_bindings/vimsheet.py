@@ -10,7 +10,17 @@ from .vimtree import send_key
 Qt = QtCore.Qt
 QItemSelectionModel = QtCore.QItemSelectionModel
 ARROWS = {"h": Qt.Key_Left, "j": Qt.Key_Down, "k": Qt.Key_Up, "l": Qt.Key_Right}
+CELL_PROPERTIES = ("Alias", "Style", "Foreground", "Background", "Alignment")
 STEP = {"h": (0, -1), "j": (1, 0), "k": (-1, 0), "l": (0, 1), "ctrl-d": (10, 0), "ctrl-u": (-10, 0)}
+
+
+def address(row, column):
+    """(0, 27) -> AB1"""
+    letters, column = "", column + 1
+    while column:
+        column, rest = divmod(column - 1, 26)
+        letters = chr(65 + rest) + letters
+    return letters + str(row + 1)
 
 
 def _embedded(view):
@@ -56,6 +66,8 @@ def editor_of(w):
 
 def focus_cells(container):
     try:
+        if not container.hasFocus():
+            return  # restored to where it was before a dialog
         canvas = next(
             (v for v in container.findChildren(QtGui.QGraphicsView) if _is_canvas(v)), None
         )
@@ -156,17 +168,34 @@ class SheetKeys(QtCore.QObject):
         elif k == "x":
             self.command(table, "Std_Cut")
         elif k == "s":
-            if not visual:
-                self.select_current(table)
-            send_key(table, Qt.Key_Delete)
+            if visual:
+                self.empty(table, but=address(row, column))
             self.end_visual(table)
-            self.edit(table)
+            self.edit(table, replace=True)
         elif k == "p":
             self.command(table, "Std_Paste")
         elif k == "u":
             self.command(table, "Std_Undo")
         elif k == "ctrl-r":
             self.command(table, "Std_Redo")
+
+    @staticmethod
+    def empty(table, but=None):
+        """Empty the selected cells. They keep their alias and format."""
+        sheet = Gui.activeDocument().ActiveView.getSheet()
+        filled, doc = set(sheet.getNonEmptyCells()), sheet.Document
+        cells = {address(i.row(), i.column()) for i in table.selectedIndexes()} & filled - {but}
+        if not cells:
+            return
+        doc.openTransaction("Empty cells")
+        for cell in sorted(cells):
+            kept = [(p, getattr(sheet, "get" + p)(cell)) for p in CELL_PROPERTIES]
+            sheet.set(cell, "")  # FreeCAD drops these with the content
+            for name, value in kept:
+                if value:
+                    getattr(sheet, "set" + name)(cell, value)
+        doc.commitTransaction()
+        doc.recompute()
 
     def end_visual(self, table):
         if self.anchor is not None:
@@ -186,7 +215,7 @@ class SheetKeys(QtCore.QObject):
             self.select_current(table)
         if name == "Std_Cut":  # not supported by FreeCAD's spreadsheets
             Gui.runCommand("Std_Copy")
-            send_key(table, Qt.Key_Delete)
+            self.empty(table)
         else:
             Gui.runCommand(name)
         if corner is not None:  # like vim: back to the start of the range
@@ -194,10 +223,12 @@ class SheetKeys(QtCore.QObject):
             self.goto(table, *corner)
 
     @staticmethod
-    def edit(table):
+    def edit(table, replace=False):
         table.edit(table.currentIndex())
         editor = editor_of(QtGui.QApplication.focusWidget())
         if editor is not None:
             vimline.watch(editor)
             editor.deselect()
             editor.end(False)
+            if replace:
+                editor.clear()

@@ -76,10 +76,7 @@ Closes what is being edited, such as a sketch, a Pad or another tool, and keeps 
 
 ## Known bugs
 
-Found on FreeCAD 1.1.1 while testing every key:
-- `/` and `?` in the tree lose the focus to the 3D view after the first letter.
-- `x`, `dd`, `s` and `cc` in spreadsheets do not empty the cell.
-- `G` and `N` in the tree extend the selection, because Shift is held.
+None at the moment.
 
 ## Later
 
