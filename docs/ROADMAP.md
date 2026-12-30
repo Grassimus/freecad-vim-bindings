@@ -4,12 +4,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ## 0.1.0: first public release
 
-### 4. Enter in the tree
-SPEC: "Tree and properties".
-- [ ] Enter expands and collapses, `o` opens, and Enter on an item without children does nothing.
-- [ ] Enter that confirms a rename does not also collapse the item.
-- [ ] Enter in properties still edits.
-
 ### 7. Check Catppuccin and other themes
 Highlights were tested with the default theme and an imitation of a dark one, not the real Catppuccin.
 - [ ] Focus ring, task cursor and visual mode are readable in Catppuccin Mocha and Latte.

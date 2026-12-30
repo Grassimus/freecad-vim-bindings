@@ -16,6 +16,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Find a formula by fuzzy search: `<leader>se` in the open sketch, `<leader>sE` in the whole document.
 - `<leader>e` goes to the selection in the tree, or hides the Model panel. `<leader>tt`, `tc`, `tr` and `ts` show or hide Tasks, Python console, Report view and Selection view.
 - `p` in the tree pastes next to the selected object, in the same folder, part or body.
+- `Enter` in the tree expands and collapses; `o` opens.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
