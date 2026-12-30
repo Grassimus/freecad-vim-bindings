@@ -1,6 +1,5 @@
 > [!NOTE]
-> This code is written and reviewed by AI agents. I only look at changes broadly and test the addon in everyday FreeCAD use.
-
+> This code is written and reviewed by AI agents. Automated tests run it in the real FreeCAD, but I only look at changes broadly and test the addon in everyday use.
 
 # Vim Bindings for FreeCAD
 
@@ -62,7 +61,7 @@ A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The 
 
 ## Development
 
-AI agents write and review the code, and automated tests run it in the real FreeCAD. I don't test all the changes thoroughly by myself. [AGENTS.md](AGENTS.md) has the commands and rules.
+AI agents write and review the code, and automated tests run it in the real FreeCAD. [AGENTS.md](AGENTS.md) has the commands and rules.
 
 ## License
 
