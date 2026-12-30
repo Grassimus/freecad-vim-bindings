@@ -10,7 +10,7 @@ from PySide import QtCore, QtGui
 
 from . import keys, vimline, vimui
 from .fuzzy import fuzzy
-from .keymap import Sequence
+from .keymap import Sequence, show
 
 Qt = QtCore.Qt
 FILE_TYPES = (
@@ -45,12 +45,12 @@ def focus_back(w):
 class Picker(QtGui.QDialog):
     """Rows are (text, extra, value). accept_value gets the chosen value."""
 
-    def __init__(self, title, accept_value):
+    def __init__(self, title, accept_value, reveal_value=None):
         super().__init__(Gui.getMainWindow())
         self.setWindowTitle(title)
         self.setModal(True)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.accept_value = accept_value
+        self.accept_value, self.reveal_value = accept_value, reveal_value
         self.came_from = QtGui.QApplication.focusWidget()
         self.rows, self.normal = [], False
         self.typed, self.sequence = vimline.InsertKeys(), Sequence(keys.active)
@@ -92,10 +92,20 @@ class Picker(QtGui.QDialog):
             if value == kept:
                 select = n
         self.results.setCurrentRow(select)
-        self.info.setText(self.describe(len(rows)))
+        self.info.setText(self.describe(len(rows)) + self.key_hint())
 
     def describe(self, matches):
         return "%d / %d" % (matches, len(self.rows))
+
+    def key_hint(self):
+        """The two keys, for the searches where they differ."""
+        found = []
+        if self.reveal_value is not None:
+            for action, does in (("picker_choose", "open"), ("picker_reveal", "show in the tree")):
+                typed = keys.active.keys_for("i", "picker", action)
+                if typed:
+                    found.append("%s: %s" % (show(typed[0]), does))
+        return "".join("   " + text for text in found)
 
     def set_normal(self, normal):
         self.normal = normal
@@ -110,11 +120,13 @@ class Picker(QtGui.QDialog):
                 row %= count
             self.results.setCurrentRow(max(0, min(row, count - 1)))
 
-    def choose(self, *_):
+    def choose(self, *_, reveal=False):
         item = self.results.currentItem()
         if item is None:
             return
         value, action = item.data(Qt.UserRole), self.accept_value
+        if reveal and self.reveal_value is not None:
+            action = self.reveal_value
         self.close()
         if action is not None:
             QtCore.QTimer.singleShot(0, lambda: action(value))
@@ -137,6 +149,10 @@ class Picker(QtGui.QDialog):
         key = vimui.key_name(ev)
         if not key:
             return False
+        mode = "n" if self.normal else "i"
+        if key == "<CR>" and ev.modifiers() & Qt.ShiftModifier:  # elsewhere like Enter
+            if keys.active.resolve(mode, "picker", ("<S-CR>",))[0] is not None:
+                key = "<S-CR>"
         if self.normal:
             mappings = self.sequence.feed(key, "n", "picker")
             for mapping in mappings or ():
@@ -156,6 +172,8 @@ class Picker(QtGui.QDialog):
         code, half = mapping.code, max(1, self.results.height() // 40)
         if code == "choose":
             self.choose()
+        elif code == "reveal":
+            self.choose(reveal=True)
         elif code == "close":
             self.close()
         elif code in ("down", "up"):
@@ -226,6 +244,34 @@ def focus_view(name):
             _chosen(canvas)
 
 
+def reveal_document(name):
+    """Make a document active and show it in the tree."""
+    from .vimtree import OBJECT_ITEM
+
+    if name not in App.listDocuments():
+        return
+    App.setActiveDocument(name)
+
+    def reveal():
+        view, label = tree_view(), App.getDocument(name).Label
+        if view is None:
+            vimui.message("The model tree is hidden")
+            return
+        same = [n for n, d in App.listDocuments().items() if d.Label == label]
+        found = [
+            item
+            for item in view.findItems(label, Qt.MatchExactly | Qt.MatchRecursive)
+            if item.type() != OBJECT_ITEM
+        ]
+        if found:  # the items are in the order in which the documents were opened
+            view.setCurrentItem(found[min(same.index(name), len(found) - 1)])
+            view.scrollToItem(view.currentItem())
+        view.setFocus(Qt.OtherFocusReason)
+        _chosen(view)
+
+    QtCore.QTimer.singleShot(150, reveal)
+
+
 def documents():
     return [d for d in App.listDocuments().values() if not getattr(d, "Temporary", False)]
 
@@ -266,7 +312,7 @@ def pick_document():
     order = sorted(
         docs, key=lambda n: (n == active, _recent.index(n) if n in _recent else len(_recent))
     )
-    picker = Picker("Open documents", go_to_document)
+    picker = Picker("Open documents", go_to_document, reveal_document)
     for n in order:
         gui = Gui.getDocument(n)
         marks = ("[+] " if gui and gui.Modified else "") + ("(current) " if n == active else "")
@@ -336,7 +382,7 @@ class FilePicker(Picker):
     SLICE = 0.012  # seconds of searching between key presses
 
     def __init__(self, folder):
-        super().__init__("Find files", open_file)
+        super().__init__("Find files", open_file, reveal_file)
         self.searching = False
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(0)
@@ -391,11 +437,27 @@ class FilePicker(Picker):
         super().closeEvent(ev)
 
 
-def open_file(path):
+def document_of(path):
+    """Name of the open document with this file, or None."""
     for name, doc in App.listDocuments().items():
         if doc.FileName and os.path.realpath(doc.FileName) == os.path.realpath(path):
-            go_to_document(name)
-            return
+            return name
+    return None
+
+
+def reveal_file(path):
+    name = document_of(path)
+    if name is None:
+        vimui.message("%s is not open" % os.path.basename(path), 3000)
+    else:
+        reveal_document(name)
+
+
+def open_file(path):
+    name = document_of(path)
+    if name is not None:
+        go_to_document(name)
+        return
     QtGui.QApplication.setOverrideCursor(Qt.WaitCursor)
     try:
         before = set(App.listDocuments())
@@ -438,7 +500,7 @@ def pick_file():
 def pick_recent():
     group = App.ParamGet("User parameter:BaseApp/Preferences/RecentFiles")
     names = [group.GetString("MRU%d" % i) for i in range(group.GetInt("RecentFiles", 0))]
-    picker = Picker("Recent files", open_file)
+    picker = Picker("Recent files", open_file, reveal_file)
     picker.rows = [
         (short(n), "", n) for n in names if n.lower().endswith(FILE_TYPES) and os.path.isfile(n)
     ]
@@ -446,7 +508,34 @@ def pick_recent():
 
 
 # -- objects ---------------------------------------------------------------
-def go_to_object(value):
+def open_object(value):
+    """Open an object like a double-click in the tree does."""
+    from . import vimnav
+
+    doc, name = value
+    obj = App.getDocument(doc).getObject(name) if doc in App.listDocuments() else None
+    if obj is None or not vimnav.make_room(obj):
+        return
+    go_to_object(value, lambda: _open(doc, name))
+
+
+def _open(doc, name):
+    from .vimtree import TreeKeys
+
+    view = tree_view()
+    if view is not None:
+        TreeKeys.open(view)
+        return
+    # what a double-click does, so that Cancel can undo it
+    document = App.getDocument(doc)
+    document.openTransaction("Edit " + document.getObject(name).Label)
+    if not Gui.getDocument(doc).setEdit(name):
+        document.abortTransaction()
+        vimui.message("%s cannot be opened" % document.getObject(name).Label)
+
+
+def go_to_object(value, then=None):
+    """Select an object and show it in the tree."""
     doc, name = value
     if doc not in App.listDocuments() or App.getDocument(doc).getObject(name) is None:
         return
@@ -455,7 +544,14 @@ def go_to_object(value):
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(App.getDocument(doc).getObject(name))
     # the tree follows the selection with a short delay
-    QtCore.QTimer.singleShot(150, reveal_in_tree)
+
+    def reveal():
+        if then is None or tree_view() is not None:
+            reveal_in_tree()
+        if then is not None:
+            then()
+
+    QtCore.QTimer.singleShot(150, reveal)
 
 
 def tree_view():
@@ -489,7 +585,7 @@ def reveal_in_tree():
 
 
 def _objects(title, docs, wanted=lambda o: True, extra=None):
-    picker = Picker(title, go_to_object)
+    picker = Picker(title, open_object, go_to_object)
     for d in docs:
         where = "" if len(docs) == 1 else d.Label
         for o in d.Objects:

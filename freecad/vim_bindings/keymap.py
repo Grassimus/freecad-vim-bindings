@@ -106,6 +106,7 @@ def show(keys):
             key = SHOWN[key]
         elif len(key) > 2 and key[0] == "<":
             key = key[1:-1].replace("C-", "Ctrl+").replace("S-", "Shift+")
+            key = key.replace("CR", "Enter").replace("BS", "Backspace")
         result.append(key)
     plain = all(len(k) == 1 for k in result)
     return ("" if plain else " ").join(result)

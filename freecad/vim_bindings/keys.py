@@ -149,6 +149,7 @@ _ACTIONS = [
     ("picker_first", "first", ("picker",), "first"),
     ("picker_last", "last", ("picker",), "last"),
     ("picker_choose", "choose", ("picker",), "choose"),
+    ("picker_reveal", "show in the tree", ("picker",), "reveal"),
     ("picker_close", "close", ("picker",), "close"),
     ("picker_insert", "insert mode", ("picker",), "insert"),
     # : line
@@ -315,6 +316,7 @@ DEFAULTS = [
     ("text_leave_visual", "v", "<Esc> v"),
     # search dialogs
     ("picker_choose", "in", "<CR>"),
+    ("picker_reveal", "in", "<S-CR>"),
     ("picker_close", "n", "<Esc> q"),
     ("picker_down", "in", "<C-n> <Down>"),
     ("picker_down", "n", "j"),

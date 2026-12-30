@@ -19,6 +19,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `Ctrl+q` | leave a sketch, or cancel a tool (Windows only; elsewhere, map `fc.leave_editing`) |
 | `\\` | switch document |
 | `\sf` | find and open a file |
+| `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
 | `\sc` | search FreeCAD's commands |
 | `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |

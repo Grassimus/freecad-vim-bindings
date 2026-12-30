@@ -50,6 +50,29 @@ def leave_editing():
             button.click()
 
 
+def make_room(obj):
+    """Before a search opens obj: close the open sketch or tool. False if it stays."""
+    if not tool_open():
+        return True
+    editing = getattr(Gui.activeDocument().getInEdit(), "Object", None)
+    if editing is obj:
+        vimui.message("%s is open already" % obj.Label)
+        return False
+    name = editing.Label if editing is not None else "The tool"
+    keeps = not Gui.Control.activeDialog() or (
+        editing is not None and editing.TypeId.startswith("Sketcher")
+    )
+    if not keeps and not vimui.option("autocancel"):
+        vimui.message("%s is still open: finish it first" % name, 5000)
+        return False
+    leave_editing()
+    if tool_open():
+        return False
+    if not keeps:
+        vimui.message("%s was cancelled" % name, 5000)
+    return True
+
+
 RUN = {  # what the actions without a code do
     "command_line": vimcmd.open_line,
     "save_close": vimcmd.close_saved,

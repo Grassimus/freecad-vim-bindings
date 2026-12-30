@@ -167,6 +167,7 @@ OPTIONS = {
     "accent": (str, "Accent", ""),
     "timeoutlen": (int, "TimeoutLen", 300),
     "startmode": (str, "StartMode", "insert"),
+    "autocancel": (bool, "AutoCancel", True),
 }
 from_config = {}  # options set in the config file: they win over stored ones
 
