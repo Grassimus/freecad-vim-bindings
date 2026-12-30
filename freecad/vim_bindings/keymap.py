@@ -156,6 +156,7 @@ class Mapping:
 class Keymap:
     def __init__(self):
         self.mappings, self.groups, self.leader = [], {}, ("\\",)  # vim's default
+        self.log = None  # a list: collects the changes, see keychanges.merge()
 
     def copy(self):
         new = Keymap()
@@ -173,6 +174,8 @@ class Keymap:
     # -- changing ---------------------------------------------------------
     def add(self, new):
         """Add a mapping. It replaces those for the same keys and panels."""
+        if self.log is not None:
+            self.log.append((Keymap.add, (new,)))
         at = None
         for old in list(self.mappings):
             if old.mode != new.mode or self.expand(old.keys) != self.expand(new.keys):
@@ -189,6 +192,8 @@ class Keymap:
 
     def remove(self, mode, keys, panels=None):
         """Remove a mapping. False if there was none."""
+        if self.log is not None:
+            self.log.append((Keymap.remove, (mode, keys, panels)))
         found = [
             m
             for m in self.mappings

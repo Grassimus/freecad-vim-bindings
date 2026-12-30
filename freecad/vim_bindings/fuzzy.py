@@ -35,3 +35,33 @@ def fuzzy(query, text):
         name = _score_term(term, t.rsplit("/", 1)[-1])
         total += max(whole, name + 10 if name is not None else whole)
     return total - len(text) / 100
+
+
+def _places(term, text):
+    """Where the letters are that _score_term matched. term must match."""
+    at = text.find(term)
+    if at >= 0:
+        return list(range(at, at + len(term)))
+    found, pos = [], 0
+    for c in term:
+        pos = text.find(c, pos)
+        found.append(pos)
+        pos += 1
+    return found
+
+
+def matched(query, text):
+    """Sorted positions of the letters in text that fuzzy(query, text) matched."""
+    found = set()
+    for term in query.split():
+        t = text.lower() if term == term.lower() else text
+        whole = _score_term(term, t)
+        if whole is None:
+            return []
+        start = t.rfind("/") + 1
+        name = _score_term(term, t[start:])
+        if name is not None and name + 10 >= whole:
+            found.update(start + p for p in _places(term, t[start:]))
+        else:
+            found.update(_places(term, t))
+    return sorted(found)
