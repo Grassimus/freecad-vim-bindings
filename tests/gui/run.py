@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from freecad_env import GUI, WINDOWS, make_link, mod_folder, program, remove_link  # noqa: E402
 
 # Shortcuts the addon is allowed to take over in the 3D view, on purpose: none,
-# but Space where a config file makes it the leader. Not while a sketch is open.
+# but Space where a config file makes it the leader.
 TAKEN = {"Space"}
 
 parser = argparse.ArgumentParser()
@@ -104,7 +104,7 @@ if not args.k and not args.part:
     with ThreadPoolExecutor() as pool:
         before, after = pool.map(lambda addon: start("shortcuts.py", addon), (False, True))
     for workbench, shortcuts in before.items():
-        allowed = TAKEN if args.config and workbench != "Sketcher" else set()
+        allowed = TAKEN if args.config else set()
         fired = sum(bool(v) for v in shortcuts.values())
         lost = {
             k: (v, after[workbench].get(k))

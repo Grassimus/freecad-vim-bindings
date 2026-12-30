@@ -13,7 +13,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
-- After a dialog the focus returns to where it was, instead of the 3D view or spreadsheet.
+- After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet.
 - `/` in the tree keeps the focus while you type.
 - `dd`, `x`, `s` and `cc` in spreadsheets empty or replace the cell, which keeps its alias and format.
 - `G` and `N` in the tree no longer extend the selection.

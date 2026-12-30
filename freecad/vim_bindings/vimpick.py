@@ -197,6 +197,12 @@ def watch_documents():
     App.addDocumentObserver(_observer)
 
 
+def _chosen(w):
+    from . import vimnav
+
+    vimnav.chosen(w)
+
+
 def go_to_document(name):
     if name not in App.listDocuments():
         return
@@ -217,6 +223,7 @@ def focus_view(name):
         )
         if canvas:
             canvas.setFocus(Qt.OtherFocusReason)
+            _chosen(canvas)
 
 
 def documents():
@@ -478,6 +485,7 @@ def reveal_in_tree():
         view.setCurrentIndex(chosen[0])
         view.scrollTo(chosen[0])
     view.setFocus(Qt.OtherFocusReason)
+    _chosen(view)
 
 
 def _objects(title, docs, wanted=lambda o: True, extra=None):

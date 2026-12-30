@@ -19,8 +19,8 @@ If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. O
 
 ## Rules that must not break
 
-1. **FreeCAD's shortcuts win in the 3D view.** No key is taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The exceptions come from the user's own config file: a key mapped for `panel="view"`, and `Space` as leader while nothing is being edited.
-2. **While a sketch or tool is being edited, plain letters and `Space` belong to FreeCAD**, unless the user moved into a panel with Ctrl+w or Ctrl+hjkl (`NavFilter.explicit`).
+1. **FreeCAD's shortcuts win in the 3D view.** No key is taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The exceptions come from the user's own config file: a key mapped for `panel="view"`, and `Space` as leader.
+2. **While a sketch or tool is being edited, plain letters belong to FreeCAD**, unless the user moved into a panel with Ctrl+w or Ctrl+hjkl (`NavFilter.explicit`).
 3. **Enter confirms a text field from every mode. Esc goes from insert to normal mode and cancels from there**, so Esc twice always cancels.
 4. **Unsaved work is never lost silently.** Only commands with `!` and `ZQ` discard changes without asking.
 5. **Document changes can be undone.** Wrap them in `openTransaction` / `commitTransaction`.
@@ -50,7 +50,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 
 - A key arrives twice: first as `ShortcutOverride`, then as `KeyPress`. Accept the override to keep FreeCAD's shortcut from firing, and act only on `KeyPress`.
 - Events bubble from child to parent. Ignore those where `w` is not the focus widget, or Enter in a rename field also hits the tree.
-- Whenever the main window is activated, e.g. after a dialog, Qt's document area takes the focus. `NavFilter.restore_focus` gives it back.
+- Whenever the main window is activated, e.g. after a dialog, Qt's document area takes the focus. FreeCAD also moves the focus before it opens a tool. `NavFilter.acted` is where the user last was, and `go_back` returns there.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
 - A rename starts with the whole name selected, so with `jj` mapped, the first `j` overwrites it. `InsertKeys.take_back` restores it.

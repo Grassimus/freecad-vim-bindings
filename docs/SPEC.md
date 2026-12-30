@@ -20,13 +20,14 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - FreeCAD's shortcuts behave as they do without the addon. This includes `Space`, which shows and hides objects.
 - The leader, Ctrl+w, Ctrl+hjkl, `:`, `ZZ` and `ZQ` work only where no FreeCAD shortcut uses them.
-- If the config file makes `Space` the leader, it is taken from FreeCAD in the 3D view, but not while a sketch or tool is open. There it works only in a panel that the user moved into.
+- If the config file makes `Space` the leader, it is taken from FreeCAD in every workbench, also while a sketch or tool is open.
 
 ### Moving between panels
 
 - Ctrl+w and then `h j k l` focuses the nearest panel in that direction: tree, properties, tasks, 3D view or spreadsheet. Ctrl+hjkl does the same in one step, also in insert mode, and where FreeCAD uses Ctrl+W.
 - Going back prefers the panel you came from.
-- When a dialog closes, or you return from another program, the focus goes back to where it was. It moves only if the dialog changed the document, the tab or the edited object.
+- When a dialog, a sketch or a tool closes, by OK or by Cancel, the focus goes back to where the user last pressed a key or clicked before it opened. The same happens after a visit to another program.
+- It does not go back if the document changed, if a dialog changed the tab, or if the user is in another panel by then.
 - A ring in the accent colour surrounds the focused panel.
 - `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".
 
@@ -177,7 +178,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | `Space` never selects in the tree | `v` already selects ranges. |
 | 2026-12-30 | The defaults are vim's own keys | Personal keys belong in the config file, and FreeCAD keeps `Space`. |
 | 2026-12-30 | Esc leaves insert mode first and cancels second | It is vim's key. A mapping can restore cancelling at once. |
-| 2026-12-30 | `Space` may be the leader, but not while a sketch or tool is open | Editing belongs to FreeCAD. |
+| 2026-12-30 | `Space` may be the leader everywhere, also in sketches | The searches are needed there, and showing or hiding objects is not. |
 | 2026-12-30 | Ctrl+hjkl stays next to Ctrl+w | It works in insert mode, and Ctrl+W may close the window on Linux. |
 | 2026-12-30 | The config file is Python with nvim's names, not Lua | FreeCAD has no Lua, and the addon should have no dependencies. Python keeps the nvim style, loops and functions. |
 | 2026-12-30 | The config file can name the panels `list`, `text`, `picker` and `cmdline` | Otherwise their keys could not be moved. |

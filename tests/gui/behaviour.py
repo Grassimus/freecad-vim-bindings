@@ -163,13 +163,7 @@ def test_sketch_keeps_its_letters():
     wait(200)
     keys("h", 400)
     equal([c.Type for c in sketch.Constraints], ["Horizontal"])
-    before = sketch.ViewObject.Visibility
-    keys("  ", 200)  # here Space is FreeCAD's, even if it is the leader
-    equal((dialog(), sketch.ViewObject.Visibility), (None, before))
-    tree_at("S")
-    vimnav.move_focus(app.focusWidget(), "j")
-    keys("^k", 100)  # but not in a panel that the user moved into
-    keys(key("documents"), 200)
+    keys(key("documents"), 200)  # the leader works here, too
     equal(dialog().windowTitle(), "Open documents")
     dialog().close()
     equal(Gui.ActiveDocument.getInEdit() is not None, True)
@@ -491,9 +485,9 @@ def test_text_operators():
         equal((typed, doc.A.Label), (typed, label))
 
 
-def test_task_panel():
+def pad_document():
     Gui.activateWorkbench("PartDesignWorkbench")
-    doc = document()
+    doc = document("Other")
     body = doc.addObject("PartDesign::Body", "Body")
     sketch = body.newObject("Sketcher::SketchObject", "S")
     points = [App.Vector(*p, 0) for p in ((0, 0), (10, 0), (10, 10), (0, 10), (0, 0))]
@@ -503,6 +497,93 @@ def test_task_panel():
     pad.Profile = sketch
     pad.Length = 10
     doc.recompute()
+    Gui.Selection.clearSelection()
+    wait(300)
+    return doc
+
+
+def close_tool(button):
+    """Press OK or Cancel in the task panel."""
+    box = next(
+        b
+        for b in main.findChildren(QtGui.QDialogButtonBox)
+        if b.isVisible() and b.button(getattr(QtGui.QDialogButtonBox, button))
+    )
+    box.button(getattr(QtGui.QDialogButtonBox, button)).click()
+    wait(600)
+
+
+def test_focus_returns_after_a_tool():
+    pad_document()
+    for label, typed, leave in (
+        ("Pad", key("tree_open"), lambda: close_tool("Cancel")),
+        ("Pad", key("tree_open"), lambda: close_tool("Ok")),
+        ("Pad", key("tree_open"), lambda: keys("\x1b\x1b", 400)),
+        ("S", key("tree_open"), lambda: Gui.ActiveDocument.resetEdit()),
+        ("S", ":PartDesign_Pocket\r", lambda: close_tool("Cancel")),
+    ):
+        tree = tree_at(label)
+        keys(typed, 60)
+        wait(900)
+        equal((typed, vimnav.is_editing(), focus() == "TreeWidget"), (typed, True, False))
+        leave()
+        wait(600)
+        equal((label, typed, vimnav.is_editing()), (label, typed, False))
+        equal((label, typed, app.focusWidget() is tree), (label, typed, True))
+
+
+def test_focus_returns_after_a_tool_opened_by_mouse():
+    pad_document()
+    tree = tree_at("Pad")
+    spot = tree.visualItemRect(tree.currentItem()).center()
+    view_3d().setFocus()
+    QtTest.keyClick(view_3d(), QtCore.Qt.Key_Shift)  # the user was here before
+    QtTest.mouseClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
+    QtTest.mouseDClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
+    wait(900)
+    equal(vimnav.is_editing(), True)
+    close_tool("Cancel")
+    equal(app.focusWidget() is tree, True)
+
+
+def test_focus_returns_after_a_tool_over_a_spreadsheet():
+    doc = pad_document()
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    doc.recompute()
+    Gui.ActiveDocument.setEdit(sheet.Name)
+    wait(800)
+    tree = tree_at("Pad")
+    keys(key("tree_open"), 900)
+    close_tool("Cancel")
+    equal((vimnav.tool_open(), app.focusWidget() is tree), (False, True))
+
+
+def test_focus_returns_when_it_moved_before_the_dialog():
+    document("A")
+
+    def steal_then_ask():  # what some FreeCAD commands do
+        view_3d().setFocus()
+        close_next_dialog()
+        Gui.runCommand("Std_DlgParameter")
+
+    for start in ("tree", "view"):
+        tree_at("A") if start == "tree" else view_3d().setFocus()
+        wait(100)
+        before = app.focusWidget()
+        QtTest.keyClick(before, QtCore.Qt.Key_Shift)  # the user is here
+        steal_then_ask()
+        wait(500)
+        equal((start, app.focusWidget() is before), (start, True))
+    # a dialog that a search opens
+    tree_at("A")
+    keys(key("commands") + "Std_DlgParameter", 30)
+    QtCore.QTimer.singleShot(900, lambda: dialog() and dialog().reject())
+    keys("\r", 1200)
+    equal((dialog(), focus()), (None, "TreeWidget"))
+
+
+def test_task_panel():
+    pad_document()
     Gui.ActiveDocument.setEdit("Pad")
     wait(900)
     tasks = vimnav._filter.tasks

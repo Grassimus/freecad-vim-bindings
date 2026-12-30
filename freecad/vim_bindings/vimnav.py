@@ -2,8 +2,8 @@
 """Vim/yazi-style keys for FreeCAD's panels. keys.py lists them.
 
 3D view:       FreeCAD's shortcuts come first, except for Space as leader.
-While editing: (sketch, pad, ...) plain letters and Space stay with FreeCAD,
-               unless you moved into the panel with a window key.
+While editing: (sketch, pad, ...) plain letters stay with FreeCAD, unless you
+               moved into the panel with a window key.
 """
 
 import traceback
@@ -63,6 +63,16 @@ def is_editing():
     return bool(doc and doc.getInEdit())
 
 
+def tool_open():
+    """Is a sketch, a tool or another task open? A spreadsheet is none."""
+    if Gui.Control.activeDialog():
+        return True
+    doc = Gui.activeDocument()
+    editing = doc.getInEdit() if doc else None
+    kind = getattr(getattr(editing, "Object", None), "TypeId", "")
+    return bool(editing) and not kind.startswith("Spreadsheet")
+
+
 def takes_text(w):
     if isinstance(w, (QtGui.QTextEdit, QtGui.QPlainTextEdit)):
         return not w.isReadOnly()
@@ -113,64 +123,109 @@ class NavFilter(QtCore.QObject):
         self.explicit = None  # panel entered with Ctrl/Shift+hjkl
         self.focused = None  # panel that gets the focus ring
         self.ring = vimui.CursorFrame(self.ring_spot, self, ring=True)
-        self.left = None  # where the focus was when another window took it
+        self.acted = None  # where the user last pressed a key or clicked
+        self.left = None  # where to return after a dialog
+        self.tool_from = None  # where to return after a sketch or tool
+        self.tool_timer = QtCore.QTimer(self)
+        self.tool_timer.setInterval(100)
+        self.tool_timer.timeout.connect(self.check_tool)
         self.keys = Sequence(keys.active)  # keys typed so far, e.g. of <leader>sf
         self.tree = vimtree.TreeKeys(self)
         self.sheet = vimsheet.SheetKeys(self)
         self.tasks = vimtasks.TaskKeys(self)
 
     # -- focus ------------------------------------------------------------
+    def chosen(self, w):
+        """The user is in this widget: they pressed a key or clicked there."""
+        if w.window() is Gui.getMainWindow() and not w.property("vim_off"):
+            self.acted = w
+
+    def place_of(self, w):
+        """(widget and its parents, document) to return to later."""
+        chain, main = [], Gui.getMainWindow()
+        while w is not None and w is not main:
+            chain.append(w)
+            w = w.parentWidget()
+        return chain, App.ActiveDocument and App.ActiveDocument.Name
+
+    def watch_tool(self):
+        """Note where the user was when a sketch or tool opened."""
+        if not tool_open():
+            self.tool_from = None
+        elif self.tool_from is None:
+            try:
+                self.tool_from = self.place_of(self.acted)
+            except RuntimeError:
+                self.tool_from = self.place_of(None)
+            self.tool_timer.start()
+
+    def check_tool(self):
+        """Return there once it is closed. FreeCAD does not announce that."""
+        if tool_open():
+            return
+        self.tool_timer.stop()
+        place, self.tool_from = self.tool_from, None
+        if place is not None:
+            self.go_back(place)
+            # FreeCAD moves the focus once more while it closes the panel
+            QtCore.QTimer.singleShot(100, lambda: tool_open() or self.go_back(place))
+
+    def go_back(self, place):
+        """Focus the place again, unless the user is in another panel by now."""
+        chain, doc = place
+        if doc != (App.ActiveDocument and App.ActiveDocument.Name):
+            return
+        mdi, focus = Gui.getMainWindow().centralWidget(), QtGui.QApplication.focusWidget()
+        if QtGui.QApplication.activeModalWidget() is not None or not (
+            focus is None or mdi.isAncestorOf(focus) or self.in_tasks(focus)
+        ):
+            return
+        for w in chain:  # a closed rename field: its list instead
+            try:
+                if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
+                    if w is not focus:
+                        explicit = self.explicit
+                        w.setFocus(Qt.OtherFocusReason)
+                        self.explicit = explicit
+                    return
+            except RuntimeError:
+                pass
+
     def remember_focus(self, old):
-        """Note the focused widget when a dialog or another program takes over."""
+        """Note the focus when a dialog or another program takes over."""
+        main = Gui.getMainWindow()
         try:
-            window = old.window()
-            if window is not Gui.getMainWindow() or window.isActiveWindow():
+            if old.window() is not main or main.isActiveWindow():
                 return
-            chain, w = [], old
-            while w is not None and w is not window:
-                chain.append(w)
-                w = w.parentWidget()
-            self.left = chain, self.view_state()
+            # FreeCAD may have gone to the 3D view before it asks something
+            stolen = self.acted is not None and main.centralWidget().isAncestorOf(old)
+            self.left = self.place_of(self.acted if stolen else old), self.view_state()
         except RuntimeError:
-            pass  # closed in the meantime
+            self.left = None  # closed in the meantime
 
     @staticmethod
     def view_state():
         """What a dialog may change on purpose; then the new focus is right."""
         mdi = Gui.getMainWindow().centralWidget()
         sub = mdi.activeSubWindow() if isinstance(mdi, QtGui.QMdiArea) else None
-        return sub, App.ActiveDocument and App.ActiveDocument.Name, is_editing()
+        return sub, is_editing()
 
     def restore_focus(self, new):
         """Qt's document area takes the focus whenever the window is activated."""
         if self.left is None or new.window() is not Gui.getMainWindow():
             return
-        (chain, state), self.left = self.left, None
-        mdi = Gui.getMainWindow().centralWidget()
-        if new is chain[0] or not mdi.isAncestorOf(new) or state != self.view_state():
-            return
-
-        def restore():
-            focus = QtGui.QApplication.focusWidget()
-            if focus is not None and not mdi.isAncestorOf(focus):
-                return  # something else asked for the focus
-            for w in chain:  # a closed rename field: its list instead
-                try:
-                    if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
-                        explicit = self.explicit
-                        w.setFocus(Qt.OtherFocusReason)
-                        self.explicit = explicit
-                        return
-                except RuntimeError:
-                    pass
-
-        QtCore.QTimer.singleShot(0, restore)
+        (place, state), self.left = self.left, None
+        if Gui.getMainWindow().centralWidget().isAncestorOf(new) and state == self.view_state():
+            QtCore.QTimer.singleShot(0, lambda: self.go_back(place))
 
     def attach(self, old, new):
         if old is not None:
             self.remember_focus(old)
         if new is None:
             return
+        self.watch_tool()
+        if QtGui.QApplication.mouseButtons() != Qt.NoButton and new.underMouse():
+            self.chosen(new)
         self.restore_focus(new)
         if not new.property("vim_nav"):
             new.setProperty("vim_nav", True)
@@ -266,6 +321,7 @@ class NavFilter(QtCore.QObject):
         self.previous = here[1]
         self.explicit = container if name != "View" else None
         target.setFocus(Qt.ShortcutFocusReason)
+        self.chosen(target)
         if vimtree.is_list(target) and not target.currentIndex().isValid():
             target.setCurrentIndex(target.model().index(0, 0))
         if self.in_tasks(target):
@@ -328,6 +384,8 @@ class NavFilter(QtCore.QObject):
     # -- keys -------------------------------------------------------------
     def eventFilter(self, w, ev):
         kind = ev.type()
+        if kind == QtCore.QEvent.FocusIn and ev.reason() == Qt.MouseFocusReason:
+            self.chosen(w)
         if kind != KeyPress and kind != ShortcutOverride:
             return False
         if QtGui.QApplication.activeModalWidget() is not None:
@@ -336,6 +394,8 @@ class NavFilter(QtCore.QObject):
         if w is not focus and not (focus is None and w is Gui.getMainWindow()):
             return False  # passed on by a child, e.g. Enter in a rename field
         press, key = kind == KeyPress, vimui.key_name(ev)
+        self.watch_tool()  # before chosen(): the tool may have moved the focus
+        self.chosen(w)
         table = vimsheet.table_of(w)
         editor = vimsheet.editor_of(w) if table is not None else None
         if editor is not None:  # typing in a spreadsheet cell
@@ -405,14 +465,6 @@ class NavFilter(QtCore.QObject):
             if press:
                 self.sheet.count += key
             return True
-        if (
-            key == " " == keys.active.leader[0]
-            and not begun
-            and table is None
-            and is_editing()
-            and self.explicit is None
-        ):
-            return False  # Space belongs to FreeCAD while a sketch or tool is open
         everywhere = begun or len(key) > 1 or self.leader_starts(w, panel == "tree")
         result = self.keys.peek(key, mode, panel, everywhere)
         if not press:
@@ -542,6 +594,12 @@ def install():
 
 def move_focus(source, direction):
     return _filter is not None and _filter.move_focus(source, direction)
+
+
+def chosen(w):
+    """The addon moved the focus here on purpose."""
+    if _filter is not None:
+        _filter.chosen(w)
 
 
 def leave_visual():

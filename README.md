@@ -57,7 +57,7 @@ map("n", "o", fc.tree_open, panel="tree")
 vim.keymap.delete("n", "ZQ")
 ```
 
-A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The one exception is `Space` as leader, while no sketch or tool is open. The [specification](docs/SPEC.md#config-file) has all the details, and [`keys.py`](freecad/vim_bindings/keys.py) lists the names of the actions.
+A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The one exception is `Space` as leader. The [specification](docs/SPEC.md#config-file) has all the details, and [`keys.py`](freecad/vim_bindings/keys.py) lists the names of the actions.
 
 ## Development
 
