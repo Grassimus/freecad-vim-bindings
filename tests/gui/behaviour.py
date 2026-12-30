@@ -382,6 +382,20 @@ def test_focus_returns_after_a_dialog():
                 equal(app.focusWidget() is start, True)
 
 
+def test_focus_returns_if_the_window_still_counts_as_active():
+    """In some sessions, Qt says so while the dialog has the focus already."""
+    document("A")
+    tree_at("A")
+    main.isActiveWindow = lambda: True
+    try:
+        close_next_dialog()
+        keys(key("commands"), 100)
+        wait(900)
+    finally:
+        del main.isActiveWindow
+    equal(focus(), "TreeWidget")
+
+
 def test_dialog_that_changes_the_document_keeps_the_new_focus():
     document("A")
     other = App.newDocument("Other")
