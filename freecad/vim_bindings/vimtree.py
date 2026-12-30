@@ -1,0 +1,315 @@
+# SPDX-License-Identifier: MIT
+"""Keys for the model tree and the property editor (yazi-like)."""
+
+import FreeCADGui as Gui
+from PySide import QtCore, QtGui
+
+from . import vimui
+
+Qt = QtCore.Qt
+QItemSelectionModel = QtCore.QItemSelectionModel
+TREE, PROPS = "Gui::TreeWidget", "Gui::PropertyEditor::PropertyEditor"
+OBJECT_ITEM = 1001  # Gui::TreeWidget item type; documents are 1000
+
+COMMON = {"j", "k", "h", "l", "g", "G", "r", "enter", "ctrl-d", "ctrl-u", "/", "n", "N", "?"}
+COMMANDS = {
+    "d": "Std_Delete",
+    "y": "Std_Copy",
+    "x": "Std_Cut",
+    "p": "Std_Paste",
+    ".": "Std_ToggleVisibility",
+    "u": "Std_Undo",
+    "ctrl-r": "Std_Redo",
+}
+TREE_KEYS = COMMON | set(COMMANDS) | {"v", "o"}
+PROPS_KEYS = COMMON | {"i"}
+
+
+def _class(w):
+    return w.metaObject().className()
+
+
+def is_tree(w):
+    return isinstance(w, QtGui.QTreeView) and _class(w) == TREE
+
+
+def is_list(w):
+    return isinstance(w, QtGui.QTreeView) and _class(w) in (TREE, PROPS)
+
+
+def send_key(w, key, mods=Qt.NoModifier):
+    for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+        QtGui.QApplication.sendEvent(w, QtGui.QKeyEvent(kind, key, mods))
+
+
+def selected_object():
+    return next(iter(Gui.Selection.getSelection()), None)
+
+
+class TreeKeys(QtCore.QObject):
+    def __init__(self, nav):
+        super().__init__(nav)
+        self.pending = ""
+        self.view = None  # tree that is in visual mode
+        self.anchor = None  # start of the visual range
+        self.query = ""
+        self.frame = vimui.CursorFrame(self.cursor_spot, self)
+
+    def mode(self, view):
+        return "VISUAL" if view is self.view else "NORMAL"
+
+    def cursor_spot(self):
+        view = self.view
+        if view is None or not view.isVisible():
+            return None
+        rect = view.visualRect(self.current(view))
+        rect.setLeft(0)
+        rect.setRight(view.viewport().width() - 1)
+        return view.viewport(), rect.intersected(view.viewport().rect())
+
+    @staticmethod
+    def current(view):
+        index = view.currentIndex()
+        return index.sibling(index.row(), 0)
+
+    def wants(self, view, k):
+        if k == "esc":
+            return view is self.view
+        return k in (TREE_KEYS if is_tree(view) else PROPS_KEYS)
+
+    # -- visual mode --------------------------------------------------
+    def start(self, view):
+        if self.view is not view:
+            self.stop()
+            self.view = view
+            view.viewport().installEventFilter(self)
+
+    def stop(self):
+        if self.view is not None:
+            try:
+                self.view.viewport().removeEventFilter(self)
+            except RuntimeError:
+                pass
+        self.view, self.anchor = None, None
+        self.frame.update()
+
+    def eventFilter(self, _w, ev):
+        if ev.type() == QtCore.QEvent.MouseButtonPress:
+            self.stop()  # the mouse makes its own selection
+        return False
+
+    def goto(self, view, index):
+        if not index.isValid():
+            return
+        if view is not self.view:
+            view.setCurrentIndex(index)
+            return
+        model = view.selectionModel()
+        model.setCurrentIndex(index, QItemSelectionModel.NoUpdate)
+        view.scrollTo(index)
+        if self.anchor is not None:
+            self.select_range(view, index)
+        self.frame.update()
+
+    def select_range(self, view, index):
+        a, b = QtCore.QModelIndex(self.anchor), index
+        if view.visualRect(a).top() > view.visualRect(b).top():
+            a, b = b, a
+        wanted, step = [], a
+        while step.isValid():
+            wanted.append(step)
+            if step == b:
+                break
+            step = view.indexBelow(step)
+        chosen = QtCore.QItemSelection()
+        for i in wanted:
+            if i.isValid() and view.itemFromIndex(i).type() == OBJECT_ITEM:
+                chosen.merge(QtCore.QItemSelection(i, i), QItemSelectionModel.Select)
+        view.selectionModel().select(
+            chosen, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+        )
+
+    # -- keys -------------------------------------------------------------
+    def key(self, view, k):
+        pending, self.pending = self.pending, ""
+        index = self.current(view)
+        if k == "g":
+            if pending == "g":
+                self.goto(view, view.model().index(0, 0))
+            else:
+                self.pending = "g"
+        elif k == "G":
+            last = view.model().index(view.model().rowCount() - 1, 0)
+            while view.isExpanded(last) and view.model().rowCount(last):
+                last = view.model().index(view.model().rowCount(last) - 1, 0, last)
+            self.goto(view, last)
+        elif k in "jk" or k in ("ctrl-d", "ctrl-u"):
+            steps = 1
+            if k.startswith("ctrl"):
+                height = max(1, view.visualRect(index).height())
+                steps = max(1, view.viewport().height() // height // 2)
+            down = k in ("j", "ctrl-d")
+            for _ in range(steps):
+                following = view.indexBelow(index) if down else view.indexAbove(index)
+                if not following.isValid():
+                    break
+                index = following.sibling(following.row(), 0)
+            self.goto(view, index)
+        elif k == "?":
+            QtCore.QTimer.singleShot(0, vimui.show_help)
+        elif k == "/":
+            self.search(view)
+        elif k in "nN" and len(k) == 1:
+            self.find(view, index, k == "n", True)
+        elif not index.isValid():
+            return
+        elif k == "h":
+            if view.isExpanded(index) and view.model().hasChildren(index):
+                view.collapse(index)
+            else:
+                self.goto(view, index.parent())
+        elif k == "l":
+            if view.model().hasChildren(index):
+                if view.isExpanded(index):
+                    self.goto(view, view.model().index(0, 0, index))
+                else:
+                    view.expand(index)
+        elif is_tree(view):
+            self.tree_key(view, k, index)
+        else:  # property editor: r, i or Enter edits the value
+            self.edit(view, index.sibling(index.row(), 1))
+
+    def tree_key(self, view, k, index):
+        if k == "v" and self.view is not view:
+            self.start(view)
+            self.anchor = QtCore.QPersistentModelIndex(index)
+            self.goto(view, index)
+        elif k in ("v", "esc"):  # leave visual mode, back to a single item
+            self.stop()
+            view.selectionModel().setCurrentIndex(
+                index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+            )
+        elif k == "r":
+            self.stop()
+            self.edit(view, index)
+        elif k in ("enter", "o"):
+            self.stop()
+            view.setCurrentIndex(index)
+            QtCore.QTimer.singleShot(0, lambda: self.open(view))
+        elif k in COMMANDS:
+            self.stop()  # leaves visual mode but keeps the selection
+            # later, because a command may open a dialog
+            QtCore.QTimer.singleShot(0, lambda: self.run(view, k))
+
+    @staticmethod
+    def run(_view, k):
+        Gui.runCommand(COMMANDS[k])
+
+    @staticmethod
+    def edit(view, cell):
+        if cell.isValid() and cell.flags() & Qt.ItemIsEditable:
+            view.setCurrentIndex(cell)
+            view.edit(cell)
+
+    @staticmethod
+    def open(view):
+        """Same as a double-click on the current item."""
+        index = view.currentIndex()
+        view.scrollTo(index)
+        pos = QtCore.QPointF(view.visualRect(index).center())
+        port = view.viewport()
+        event = QtGui.QMouseEvent(
+            QtCore.QEvent.MouseButtonDblClick,
+            pos,
+            QtCore.QPointF(port.mapToGlobal(pos.toPoint())),
+            Qt.LeftButton,
+            Qt.LeftButton,
+            Qt.NoModifier,
+        )
+        QtGui.QApplication.sendEvent(port, event)
+        if not view.hasFocus():
+            return
+        # a spreadsheet opens without taking the focus: hand it over
+        mdi = Gui.getMainWindow().centralWidget()
+        sub = mdi.activeSubWindow() if isinstance(mdi, QtGui.QMdiArea) else None
+        if sub is not None:
+            sheet = next(
+                (
+                    v
+                    for v in sub.findChildren(QtGui.QGraphicsView)
+                    if v.metaObject().className() == "ZoomableView"
+                ),
+                None,
+            )
+            if sheet is not None and "Sheet" in str(getattr(selected_object(), "TypeId", "")):
+                sheet.setFocus(Qt.OtherFocusReason)
+
+    # -- search -----------------------------------------------------------
+    def search(self, view):
+        SearchField(self, view)
+
+    def find(self, view, start, forward=True, skip_start=False):
+        """Next match, smartcase, including collapsed items; wraps around."""
+        if not self.query:
+            return
+        every, model = [], view.model()
+
+        def walk(parent):
+            for row in range(model.rowCount(parent)):
+                i = model.index(row, 0, parent)
+                every.append(i)
+                walk(i)
+
+        walk(QtCore.QModelIndex())
+        at = every.index(start) if start in every else 0
+        order = every[at:] + every[:at]
+        if skip_start:
+            order = order[1:] + order[:1]
+        if not forward:
+            order = order[-2::-1] + order[-1:]
+        fold = self.query == self.query.lower()
+        for i in order:
+            text = str(i.data() or "")
+            if self.query in (text.lower() if fold else text):
+                view.scrollTo(i)  # also expands its parents
+                self.goto(view, i)
+                return
+        vimui.message("Not found: " + self.query)
+
+
+class SearchField(QtGui.QLineEdit):
+    def __init__(self, keys, view):
+        super().__init__(view)
+        self.keys, self.view = keys, view
+        self.start = QtCore.QPersistentModelIndex(keys.current(view))
+        self.setProperty("vim_off", True)
+        self.setPlaceholderText("/")
+        height = self.sizeHint().height()
+        self.setGeometry(0, view.height() - height, view.width(), height)
+        self.textChanged.connect(self.jump)
+        self.show()
+        self.setFocus()
+
+    def jump(self, text):
+        self.keys.query = text
+        self.keys.find(self.view, QtCore.QModelIndex(self.start))
+
+    def event(self, ev):
+        if ev.type() == QtCore.QEvent.ShortcutOverride:
+            ev.accept()
+            return True
+        return super().event(ev)
+
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.view.setFocus()
+        elif ev.key() == Qt.Key_Escape:
+            self.keys.goto(self.view, QtCore.QModelIndex(self.start))
+            self.view.setFocus()
+        else:
+            super().keyPressEvent(ev)
+
+    def focusOutEvent(self, ev):
+        super().focusOutEvent(ev)
+        self.hide()
+        self.deleteLater()

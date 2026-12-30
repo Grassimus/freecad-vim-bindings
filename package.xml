@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+    <name>Vim Bindings</name>
+    <description>Vim-style keyboard control: move between panels, edit text fields and spreadsheets, find files and run : commands.</description>
+    <version>0.1.0</version>
+    <date>2026-12-30</date>
+    <freecadmin>1.1.1</freecadmin>
+    <pythonmin>3.11</pythonmin>
+    <tag>vim</tag>
+    <tag>keyboard</tag>
+    <tag>shortcuts</tag>
+    <maintainer email="grassimus@gmail.com">Grassimus</maintainer>
+    <license file="LICENSE">MIT</license>
+    <icon>freecad/vim_bindings/resources/icons/vim_bindings.svg</icon>
+    <url type="repository" branch="main">https://github.com/Grassimus/freecad-vim-bindings</url>
+    <url type="bugtracker">https://github.com/Grassimus/freecad-vim-bindings/issues</url>
+    <url type="readme">https://github.com/Grassimus/freecad-vim-bindings/blob/main/README.md</url>
+    <content>
+        <other/>
+    </content>
+</package>

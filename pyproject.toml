@@ -1,0 +1,14 @@
+# Tool configuration only. FreeCAD installs the addon from package.xml.
+[project]
+name = "freecad-vim-bindings"
+version = "0.1.0"
+description = "Vim-style keyboard control for FreeCAD"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "pre-commit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]

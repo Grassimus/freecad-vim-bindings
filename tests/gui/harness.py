@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+"""Helpers for scripts that run inside FreeCAD."""
+
+import json
+import os
+import traceback
+
+import FreeCADGui as Gui
+from PySide import QtCore, QtGui
+from PySide6.QtTest import QTest
+
+Qt = QtCore.Qt
+SPECIAL = {"\r": Qt.Key_Return, "\x1b": Qt.Key_Escape, "\t": Qt.Key_Tab}
+app = QtGui.QApplication.instance()
+main = Gui.getMainWindow()
+wait = QTest.qWait
+
+
+def keys(text, pause=30):
+    """Type like a user. ^x is Ctrl+x, \\r Enter, \\x1b Escape."""
+    ctrl = False
+    for c in text:
+        if c == "^" and not ctrl:
+            ctrl = True
+            continue
+        w = app.focusWidget() or main
+        if ctrl:
+            QTest.keyClick(w, c, Qt.ControlModifier)
+        elif c in SPECIAL:
+            QTest.keyClick(w, SPECIAL[c])
+        else:
+            QTest.keyClick(w, c, Qt.ShiftModifier if c.isupper() else Qt.NoModifier)
+        ctrl = False
+        wait(pause)
+
+
+def focus():
+    w = app.focusWidget()
+    return w.metaObject().className().split("::")[-1] if w else None
+
+
+def view_3d():
+    return next(v for v in main.findChildren(QtGui.QGraphicsView) if v.isVisible())
+
+
+def equal(got, expected):
+    if got != expected:
+        raise AssertionError(f"got {got!r}, expected {expected!r}")
+
+
+def finish(result):
+    with open(os.environ["RESULT"], "w") as f:
+        json.dump(result, f)
+    os._exit(0)  # skip FreeCAD's questions about unsaved documents
+
+
+def launch(function):
+    """Call function once FreeCAD is up, and always write a result."""
+
+    def go():
+        try:
+            main.resize(1400, 900)
+            main.activateWindow()
+            result = function()
+        except Exception:
+            result = {"setup": traceback.format_exc()}
+        finish(result)
+
+    QtCore.QTimer.singleShot(4000, go)
