@@ -76,6 +76,15 @@ Enter opens files and documents, but in the object searches it only selects the 
 - [ ] The formula searches (item 10) use the same two keys.
 - [ ] A GUI test covers a sketch, a spreadsheet and an object that cannot be opened, each also with a sketch and with a Pad open, and both values of the option.
 
+### 14. Highlight the matching letters in searches
+Shows why a row was found: the letters that match the query stand out.
+- [ ] The matching letters of each row have the complementary colour of the accent colour, and follow the query while you type.
+- [ ] They are the letters that the fuzzy search really matched, also when they are not next to each other.
+- [ ] They stay readable on the selected row and in light and dark themes. If the contrast is too low, the colour is made lighter or darker.
+- [ ] It works in every search dialog, including the formula searches (item 10), and in the `/` search of the tree.
+- [ ] Long lists stay as fast as now.
+- [ ] A unit test checks which letters match, and a GUI test checks the pixels.
+
 ## Known bugs
 
 None at the moment.
