@@ -154,7 +154,7 @@ class Mapping:
 
 class Keymap:
     def __init__(self):
-        self.mappings, self.groups, self.leader = [], {}, (" ",)
+        self.mappings, self.groups, self.leader = [], {}, ("\\",)  # vim's default
 
     def copy(self):
         new = Keymap()

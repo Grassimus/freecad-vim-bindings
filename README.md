@@ -4,7 +4,7 @@
 
 # Vim Bindings for FreeCAD
 
-Move between panels, rename objects, edit spreadsheets, find files and run `:` commands without leaving the keyboard. FreeCAD's own shortcuts keep working, including every one in Sketcher except `Space`.
+Move between panels, rename objects, edit spreadsheets, find files and run `:` commands without leaving the keyboard. FreeCAD's own shortcuts keep working, including every one in Sketcher.
 
 
 
@@ -14,17 +14,17 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 
 | Keys | Action |
 |---|---|
-| `Ctrl+h j k l` | move between tree, properties, tasks and 3D view |
-| `jj` | insert to normal mode in any text field |
-| `r`, `.`, `v` | in the tree: rename, show or hide, select a range |
-| `Space Space` | switch document |
-| `Space s f` | find and open a file |
-| `Space s c` | search FreeCAD's commands |
-| `Space m 1` … `Space m 0` | run one of ten macros |
+| `Ctrl+w` then `h j k l`, or `Ctrl+h j k l` | move between tree, properties, tasks and 3D view |
+| `Esc` | insert to normal mode in any text field; again: cancel |
+| `cc`, `dd`, `yy`, `p`, `v` | in the tree: rename, cut, copy, paste, select a range |
+| `\\` | switch document |
+| `\sf` | find and open a file |
+| `\sc` | search FreeCAD's commands |
+| `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |
 | `:%s/old/new/` | rename objects, with live preview |
 
-`:h` lists everything. `Space` is the leader key, so `.` shows and hides objects.
+`:h` lists everything. `\` is the leader key, as in vim. To use `Space` or `jj` instead, see [Config file](#config-file).
 
 ## Install
 
@@ -51,13 +51,14 @@ vim.g.mapleader = " "
 vim.o.timeoutlen = 300
 map = vim.keymap.set
 
-map("i", "jk", "<Esc>")
+map("i", "jj", "<Esc>")
+vim.keymap.delete("i", "<Esc>", panel="text")  # Esc cancels at once
 map("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")
 map("n", "o", fc.tree_open, panel="tree")
 vim.keymap.delete("n", "ZQ")
 ```
 
-A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The [specification](docs/SPEC.md#config-file) has all the details, and [`keys.py`](freecad/vim_bindings/keys.py) lists the names of the actions.
+A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The one exception is `Space` as leader, while no sketch or tool is open. The [specification](docs/SPEC.md#config-file) has all the details, and [`keys.py`](freecad/vim_bindings/keys.py) lists the names of the actions.
 
 ## Development
 

@@ -54,7 +54,7 @@ class TaskKeys(QtCore.QObject):
         self.nav = nav
         self.cursor = None  # highlighted control
         self.entered = None  # (field, old text) opened with Enter
-        self.held, self.held_at = (), 0.0  # start of jj in a number field
+        self.held, self.held_at = (), 0.0  # start of e.g. jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
     def cursor_spot(self):
@@ -191,6 +191,11 @@ class TaskKeys(QtCore.QObject):
         if panel is None:
             return False
         opened = self.entered is not None and self.entered[0] is w and self.nav.explicit is panel
+        if k == "<Esc>" and isinstance(w, QtGui.QLineEdit):
+            mode = w.property("vim_mode")
+            to_normal = (k,) in keys.active.keys_for("i", "text", "text_normal")
+            if mode == "visual" or mode == "insert" and to_normal:
+                return False  # vimline.py goes back to normal mode first
         if opened and k in ("<CR>", "<Esc>"):
             if press:
                 self.leave(w, panel, k == "<Esc>")
@@ -202,7 +207,7 @@ class TaskKeys(QtCore.QObject):
         return False
 
     def number_key(self, w, panel, k, press, ev):
-        """jj leaves a number field. Its letters are held back until then."""
+        """Esc or e.g. jj leaves a number field. Letters are held back until then."""
         wanted = keys.active.keys_for("i", "text", "text_normal")
         now = time.monotonic()
         held = self.held if now - self.held_at <= vimui.option("timeoutlen") / 1000 else ()

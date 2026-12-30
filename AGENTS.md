@@ -19,9 +19,9 @@ If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. O
 
 ## Rules that must not break
 
-1. **FreeCAD's shortcuts win in the 3D view.** `Space` is the only key taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The one exception is a key that the user maps for `panel="view"` in their own config file.
-2. **While a sketch or tool is being edited, plain letters belong to FreeCAD**, unless the user moved into a panel with Ctrl/Shift+hjkl (`NavFilter.explicit`).
-3. **Enter confirms and Esc cancels a text field from every mode.**
+1. **FreeCAD's shortcuts win in the 3D view.** No key is taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The exceptions come from the user's own config file: a key mapped for `panel="view"`, and `Space` as leader while nothing is being edited.
+2. **While a sketch or tool is being edited, plain letters and `Space` belong to FreeCAD**, unless the user moved into a panel with Ctrl+w or Ctrl+hjkl (`NavFilter.explicit`).
+3. **Enter confirms a text field from every mode. Esc goes from insert to normal mode and cancels from there**, so Esc twice always cancels.
 4. **Unsaved work is never lost silently.** Only commands with `!` and `ZQ` discard changes without asking.
 5. **Document changes can be undone.** Wrap them in `openTransaction` / `commitTransaction`.
 
@@ -52,7 +52,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 - Events bubble from child to parent. Ignore those where `w` is not the focus widget, or Enter in a rename field also hits the tree.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
-- A rename starts with the whole name selected, so the first `j` of `jj` overwrites it. `InsertKeys.take_back` restores it.
+- A rename starts with the whole name selected, so with `jj` mapped, the first `j` overwrites it. `InsertKeys.take_back` restores it.
 - Import Qt from `PySide`, FreeCAD's shim. Only tests may import `PySide6`.
 - Settings live under `User parameter:Plugins/VimBindings`. Do not rename it, or users lose their macro slots.
 - Match letters by `ev.text()`, not by physical key. Every key must also work on keyboard layouts where `[`, `]`, `{`, `}`, `\` and `@` need AltGr and `^` and `~` are dead keys.
