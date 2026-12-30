@@ -10,6 +10,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
+import Sketcher
 from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
@@ -539,6 +540,126 @@ def test_search_opens_an_object_without_the_tree():
     finally:
         panel.show()
         wait(200)
+
+
+def formula_document():
+    """Constraints: 1 geometric, 2 named with a formula, 3 with a formula, 4 a number."""
+    doc = pad_document()
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    sheet.set("A1", "20")
+    sheet.setAlias("A1", "width")
+    sheet.set("C12", "=A1 / 4")
+    doc.recompute()
+    doc.S.addConstraint(
+        [
+            Sketcher.Constraint("Horizontal", 0),
+            Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10),
+            Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 10),
+            Sketcher.Constraint("DistanceX", 2, 2, 2, 1, 10),
+        ]
+    )
+    doc.S.renameConstraint(1, "side")
+    doc.S.setExpression("Constraints[2]", "Sheet.width / 2")
+    doc.Pad.setExpression("Length", "Sheet.width / 5")
+    doc.Other.setExpression("Placement.Base.z", "Sheet.width")
+    doc.recompute()
+    wait(300)
+    return doc
+
+
+def found_rows(action):
+    """The rows of a search, which is then left with Esc."""
+    keys(key(action), 100)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    rows = [(text, extra) for text, extra, _value in dialog().rows]
+    while dialog():
+        keys("\x1b", 60)
+    wait(300)
+    return rows
+
+
+def selected_parts():
+    return [(s.ObjectName, s.SubElementNames) for s in Gui.Selection.getSelectionEx()]
+
+
+def test_search_formulas_in_a_sketch():
+    doc = formula_document()
+    keys(key("formulas_sketch"), 200)
+    equal((dialog(), "select a sketch" in shown_error() + status()), (None, True))
+    rows = [
+        ("S  side", "10.00 mm"),
+        ("S  Constraint3  = Sheet.width / 2", "10.00 mm"),
+        ("S  Constraint4", "10.00 mm"),
+    ]
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    view_3d().setFocus()
+    Gui.Selection.addSelection("T", "S", "Edge2")
+    wait(300)  # the focus follows late
+    equal(found_rows("formulas_sketch"), rows)
+    equal((focus(), selected_parts()), ("View3DInventorViewer", [("S", ("Edge2",))]))
+    view = Gui.ActiveDocument.ActiveView
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    size = view.getSize()
+    equal(corner[0] < size[0] and corner[1] < size[1], False)  # out of view at first
+    constraints = main.findChild(QtGui.QListWidget, "listWidgetConstraints")
+    for query, name, row in (("width / 2", "Constraint3", 2), ("side", "Constraint2", 1)):
+        search("formulas_sketch", query)
+        equal((edited(), selected_parts()), ("S", [("S", (name,))]))
+        equal([constraints.row(i) for i in constraints.selectedItems()], [row])
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    equal(0 <= corner[0] < size[0] and 0 <= corner[1] < size[1], True)
+    # a constraint in the other virtual space: the view switches, the document stays
+    doc.S.setVirtualSpace(2, True)
+    wait(200)
+    search("formulas_sketch", "width / 2")
+    equal(
+        (selected_parts(), doc.S.Constraints[2].InVirtualSpace), ([("S", ("Constraint3",))], True)
+    )
+    equal(constraints.item(2).checkState(), QtCore.Qt.Checked)
+    search("formulas", "side")  # the other search stays in the sketch, too
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+    Gui.ActiveDocument.resetEdit()
+    wait(600)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.S)
+    equal(found_rows("formulas_sketch"), rows)
+    equal(selected(), ["S"])
+    search("formulas_sketch", "side")
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+
+
+def test_search_formulas_in_the_document():
+    doc = formula_document()
+    view_3d().setFocus()
+    equal(
+        sorted(found_rows("formulas")),
+        [
+            ("Other  Placement.Base.z  = Sheet.width", "20"),
+            ("Pad  Length  = Sheet.width / 5", "4.00 mm"),
+            ("S  Constraint3  = Sheet.width / 2", "10.00 mm"),
+            ("S  side", "10.00 mm"),
+            ("Sheet  A1 width", "20"),
+            ("Sheet  C12  = A1 / 4", "5"),
+        ],
+    )
+    equal((focus(), selected()), ("View3DInventorViewer", []))
+    search("formulas", "Pad Length", "\n")
+    equal((edited(), selected(), focus()), (None, ["Pad"], "TreeWidget"))
+    search("formulas", "Pad Length")
+    equal((edited(), Gui.Control.activeDialog()), ("Pad", True))
+    view_3d().setFocus()
+    search("formulas", "width / 2")  # cancels the Pad
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint3",))]))
+    points = len(doc.S.Geometry)
+    doc.S.addGeometry(Part.Point(App.Vector(1, 1, 0)), False)
+    for query, cell in (("A1 / 4", "C12"), ("Sheet A1 width", "A1")):
+        search("formulas", query)
+        equal((vimnav.tool_open(), current_cell()), (False, cell))
+    equal(len(doc.S.Geometry), points + 1)
 
 
 def test_search_reveals_a_document():

@@ -89,6 +89,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 | `<leader><leader>` | open documents, most recently used first |
 | `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
 | `<leader>sf`, `<leader>s.` | find files, recent files |
+| `<leader>se`, `<leader>sE` | constraints in the open or selected sketch, formulas in the document |
 | `<leader>sc` | FreeCAD commands |
 | `<leader>sd`, `<leader>q` | objects with errors |
 | `<leader>sk`, `<leader>sh`, `<leader>sr`, `<leader>ss` | keys, help, resume, all searches |
@@ -98,6 +99,8 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - Matching is fuzzy with smartcase.
 - Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
 - If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
+- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, and constraints and cells that have only a name.
+- Enter on a constraint selects it and makes it visible in the 3D view. A sketch that is open stays open. Enter on a cell opens its spreadsheet there.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
 
 ### Command line

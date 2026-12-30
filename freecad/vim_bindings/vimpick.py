@@ -661,6 +661,8 @@ def pick_keys():
 
 @remember
 def pick_picker():
+    from . import vimformula
+
     picker = Picker("Searches", lambda f: f())
     picker.rows = [
         (about, "", f)
@@ -671,6 +673,8 @@ def pick_picker():
             ("Objects in this document", pick_object),
             ("Objects in all documents", pick_object_everywhere),
             ("Objects with errors", pick_error),
+            ("Constraints in this sketch", vimformula.pick_in_sketch),
+            ("Formulas in this document", vimformula.pick_in_document),
             ("Commands", pick_command),
             ("Keys", pick_keys),
         )
