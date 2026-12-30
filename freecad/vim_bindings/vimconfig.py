@@ -5,9 +5,11 @@ import os
 
 from PySide import QtCore, QtGui
 
-from . import config, keys, vimui
+from . import config, keychanges, keys, vimui
 
 PATH = config.path()
+STORED = "Keys"  # name of the preferences page's changes in the settings
+_file = None, 0  # what the config file made of the built-in keys, and its time
 
 
 def _execute(line):
@@ -17,34 +19,66 @@ def _execute(line):
 
 
 def load():
-    """Read the file and apply it. Raises ConfigError and then changes nothing."""
+    """Read the file and apply it. Raises ConfigError and then changes nothing.
+
+    Returns the problems with the keys from the preferences page.
+    """
+    global _file
     if not os.path.isfile(PATH):
-        keymap, options = keys.default_keymap(), {}
+        _file, options = (None, 0), {}
     else:
+        time = os.path.getmtime(PATH)
         keymap, options = config.load(PATH, vimui.check_option, vimui.OPTIONS, _execute)
-    keys.active.replace(keymap)
+        _file = keymap, time
     vimui.from_config.clear()
     vimui.from_config.update(options)
+    return use_changes()
+
+
+def merged(changes):
+    """(keymap, problems) with these changes from the preferences page."""
+    return keychanges.merge(*_file, changes, _execute)
+
+
+def stored_changes():
+    return keychanges.loads(vimui.settings().GetString(STORED, ""))
+
+
+def use_changes():
+    """Apply the stored changes on top of the file read last. Returns the problems."""
+    changes, problems = stored_changes()
+    keymap, more = merged(changes)
+    keys.active.replace(keymap)
+    return problems + more
+
+
+def store_changes(changes):
+    vimui.settings().SetString(STORED, keychanges.dumps(changes))
+    return use_changes()
 
 
 def start():
     try:
-        load()
+        problems = load()
     except config.ConfigError as error:
-        text = "Built-in keys only. " + str(error)
+        problems = ["Built-in keys only. " + str(error)] + use_changes()
+    if problems:
         # the main window is not visible yet
-        QtCore.QTimer.singleShot(2000, lambda: vimui.error(text))
+        QtCore.QTimer.singleShot(2000, lambda: vimui.error("\n".join(problems)))
 
 
 def source():
     from . import vimnav
 
     try:
-        load()
+        problems = load()
     except config.ConfigError as error:
         vimui.error(str(error))
         return
     vimnav.refresh_marks()
+    if problems:
+        vimui.error("\n".join(problems))
+        return
     found = os.path.isfile(PATH)
     vimui.message('"%s" read' % PATH if found else "No config file: built-in keys", 3000)
 

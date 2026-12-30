@@ -114,6 +114,16 @@ def _panels(panel):
     return panels or None
 
 
+class Command:
+    """What "<cmd>...<CR>" stands for."""
+
+    def __init__(self, execute, line):
+        self.execute, self.line = execute, line
+
+    def __call__(self):
+        self.execute(self.line)
+
+
 class _KeymapApi:
     """vim.keymap"""
 
@@ -153,7 +163,7 @@ class _KeymapApi:
             command = re.fullmatch(r"<cmd>\s*:*(.+?)\s*<cr>", rhs, re.I | re.S)
             if command:
                 line = command.group(1)
-                return (lambda: self._execute(line)), ":" + line
+                return Command(self._execute, line), ":" + line
             if rhs.lower() == "<esc>":
                 return keys.ACTIONS["text_normal"], keys.ACTIONS["text_normal"].desc
         raise KeymapError(
@@ -189,6 +199,7 @@ def load(file, check_option, option_names, execute, base=None):
     check_option(name, value) raises ValueError. execute(line) runs a : command.
     """
     keymap = base.copy() if base is not None else keys.default_keymap()
+    keymap.log = []
     options = {}
 
     def group(lhs, name):

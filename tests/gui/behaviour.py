@@ -17,8 +17,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimpick, vimsheet, vimui  # noqa: E402
+from freecad.vim_bindings import (
+    vimcmd,
+    vimconfig,
+    vimmacro,
+    vimnav,
+    vimpick,
+    vimprefs,
+    vimsheet,
+    vimui,
+)  # noqa: E402
 
+Qt = QtCore.Qt
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
 
@@ -1151,6 +1161,168 @@ def test_config_keys_are_in_the_help():
         equal((part, part in text), (part, True))
     for action in keys_module.ACTIONS.values():
         equal((action.name, bool(action.code or action.run)), (action.name, True))
+
+
+def with_dialog(open_it, *steps):
+    """Open a modal dialog and call the steps in it, one after the other."""
+    problems, left = [], list(steps)
+
+    def step():
+        try:
+            left.pop(0)(dialog())
+        except Exception:
+            problems.append(traceback.format_exc())
+            left.clear()
+        if left:
+            QtCore.QTimer.singleShot(200, step)
+        elif dialog():
+            dialog().reject()
+
+    QtCore.QTimer.singleShot(700, step)
+    open_it()
+    if problems or left:
+        raise AssertionError(problems[0] if problems else "%d steps left" % len(left))
+
+
+def keys_page():
+    page = vimprefs.Page()
+    page.setParent(main)  # a window of its own would keep the focus
+    page.setGeometry(100, 100, 900, 600)
+    return page
+
+
+def select_row(page, action, mode="n"):
+    """Select the first row of an action that has a key."""
+    for i, row in enumerate(page.rows):
+        if row.action == action and row.typed and mode in row.modes:
+            page.table.setCurrentItem(page.table.topLevelItem(i))
+            return row
+    raise AssertionError("no row for " + action)
+
+
+def test_keys_page_changes_a_key():
+    doc = document("Lid", "Mid", "Nut")
+    page = keys_page()
+    page.show()
+    try:
+        old = key("tree_last", panel="tree")
+        row = select_row(page, "tree_last")
+        with_dialog(
+            page.edit,
+            lambda box: keys("zq"),
+            lambda box: equal((box.field.typed, box.use.isEnabled()), (("z", "q"), True)),
+            lambda box: box.use.click(),
+        )
+        equal(page.row().shown, "zq")
+        equal(key("tree_last", panel="tree"), old)  # not before Apply
+        page.save()
+        page.hide()
+        wait(700)  # the addon watches the focus for a while after a dialog
+        for _ in range(2):
+            equal(key("tree_last", panel="tree"), "zq")
+            tree_at("Lid")
+            keys("zq", 60)
+            equal(current_item(), "Nut")
+            equal("<code>zq</code>" in vimui.help_html(), True)
+            vimcmd.execute("source")  # the change stays
+        tree_at("Lid")
+        keys(old, 60)
+        equal(current_item(), "Lid")
+        equal(select_row(page, "tree_last").source, "changed here, was " + row.shown)
+        page.reset_key()
+        page.save()
+        equal(key("tree_last", panel="tree"), old)
+        equal(vimui.settings().GetString(vimconfig.STORED, ""), "")
+        equal(doc.Name, "T")
+    finally:
+        vimconfig.store_changes([])
+        page.close()
+        page.deleteLater()
+
+
+def test_keys_page_broken_entries_are_reported():
+    good = '{"action": "tree_last", "modes": "n", "old": null, "new": "zq", "time": 9e9}'
+    try:
+        for stored, found in (("[7, %s]" % good, True), ("{", False)):
+            vimui.settings().SetString(vimconfig.STORED, stored)
+            vimconfig.start()
+            wait(2300)
+            equal("tored key" in shown_error(), True)
+            mapping = keys_module.active.resolve("n", "tree", ("z", "q"))[0]
+            equal(mapping is not None and mapping.name == "tree_last", found)
+    finally:
+        vimconfig.store_changes([])
+
+
+def test_keys_page_records_every_key():
+    document("Lid")
+    page = keys_page()
+    page.show()
+    try:
+        select_row(page, "help")
+        send = QtTest.keyClick
+
+        def press(box):
+            for code in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Tab, Qt.Key_Space, Qt.Key_J):
+                send(app.focusWidget(), code)
+            send(app.focusWidget(), Qt.Key_N, Qt.ControlModifier)
+            expected = "<Esc>", "<CR>", "<Tab>", " ", "j", "<C-n>"
+            equal(box.field.typed, expected)
+            box.field.put(())
+            equal(box.use.isEnabled(), False)
+
+        def conflict(box):
+            keys("v")
+            text = box.notes.text()
+            equal(("In the 3D view, FreeCAD keeps" in text, box.use.isEnabled()), (True, True))
+            box.panels.setCurrentIndex(box.panels.findData("view"))
+            equal("takes the key from FreeCAD" in box.notes.text(), True)
+
+        def rule(box):
+            box.panels.setCurrentIndex(box.panels.findData("text"))
+            box.field.put(("<CR>",))
+            equal(
+                (box.notes.text(), box.use.isEnabled()),
+                ("Enter always confirms a text field", False),
+            )
+
+        cancel = lambda box: send(app.focusWidget(), Qt.Key_C, Qt.AltModifier)  # noqa: E731
+        with_dialog(page.add_key, press, conflict, rule, cancel)
+        equal((page.changes, len(App.listDocuments())), ([], 1))
+    finally:
+        page.close()
+        page.deleteLater()
+
+
+def test_keys_page_in_the_preferences():
+    document("Lid")
+    old = key("save_close")
+
+    def page_of(box):
+        return next(p for p in box.findChildren(QtGui.QWidget) if hasattr(p, "reset_all"))
+
+    def change(box):
+        page = page_of(box)
+        page.put(page.edited(select_row(page, "save_close"), ("Z", "y")), page.row())
+
+    def click(name):
+        def do(box):
+            buttons = box.findChildren(QtGui.QDialogButtonBox)[0]
+            buttons.button(getattr(QtGui.QDialogButtonBox, name)).click()
+
+        return do
+
+    def show():
+        Gui.showPreferences(vimprefs.GROUP, 0)
+
+    try:
+        with_dialog(show, change, click("Cancel"))
+        equal(key("save_close"), old)
+        with_dialog(show, change, click("Apply"), lambda box: equal(key("save_close"), "Zy"))
+        with_dialog(show, lambda box: vimconfig.store_changes([]), change, click("Ok"))
+        equal(key("save_close"), "Zy")
+    finally:
+        vimconfig.store_changes([])
 
 
 def test_config_none_escape():

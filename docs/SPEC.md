@@ -176,6 +176,23 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 
 An option in the config file wins over a stored `:set` value at startup and on `:source`. `:set` still changes it until then.
 
+#### Keys page
+
+*Edit > Preferences > Vim Bindings > Keys* lists every action with its panel, mode and key, and where the key comes from: `default`, `init.py` or `changed here`. It is for people who do not want to write an `init.py`. Actions without a key are listed, too. A search field filters the list.
+
+- *Change...* gives the action another key, *Add...* one more, and *Remove* takes the key away. *Reset* undoes what was changed here for one key, *Reset all* for all of them; the defaults and the keys from `init.py` then apply again.
+- A new key is recorded by pressing it, also as a sequence such as `Space p p`. Every key counts, also Esc, Enter and Tab, and neither the addon nor FreeCAD acts on it. A click on a button finishes or cancels; so do Alt+U and Alt+C, because a mapping cannot have Alt.
+- *Add...* also asks for the mode, and whether the key works in only one of the action's panels.
+- A warning says if the key is used already, starts a longer key or starts with a shorter one, or if FreeCAD keeps it in the 3D view. It can still be used. As in the config file, a key takes a FreeCAD shortcut in the 3D view only if it was added for that panel alone.
+- Changes work after *Apply* or *OK*, without a restart. *Cancel* discards them.
+
+**Together with `init.py`**
+- The changes are stored in FreeCAD's settings. The addon never writes to `init.py`.
+- If both set the same key, the later change wins. The time of each change is compared with the time `init.py` was last saved. So saving `init.py` again, or restoring it from a backup, makes all its keys the later ones.
+- Changes from the page survive `:source`, and count like mappings from the config file.
+- A key that runs a Python function from `init.py` can only be removed on the page.
+- A stored change that is broken, or whose action no longer exists, is reported and skipped. It never keeps the addon from starting.
+
 ## Decisions
 
 | Date | Decision | Reason |
