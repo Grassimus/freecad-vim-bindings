@@ -43,8 +43,9 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 | `vimmacro.py` | the ten macro slots |
 | `vimui.py` | settings, colours, focus ring, message boxes and the help window |
 | `engine.py`, `fuzzy.py` | vim motions, fuzzy search |
+| `table.py` | columns and colours of the search results |
 
-`keys.py`, `keymap.py`, `config.py`, `engine.py` and `fuzzy.py` are pure logic: no Qt or FreeCAD imports. Logic that needs no widget goes into a pure module with a unit test.
+`keys.py`, `keymap.py`, `config.py`, `engine.py`, `fuzzy.py` and `table.py` are pure logic: no Qt or FreeCAD imports. Logic that needs no widget goes into a pure module with a unit test.
 
 ## Qt and FreeCAD traps
 

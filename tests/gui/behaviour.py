@@ -685,6 +685,75 @@ def test_picker_shows_its_keys():
     dialog().close()
 
 
+def column_starts(picker, row):
+    """Where the columns of a row start, from its pixels."""
+    results = picker.results
+    rect = results.visualItemRect(results.item(row))
+    image = results.viewport().grab(rect).toImage()
+    ratio = image.devicePixelRatio()
+    back, starts, empty = image.pixelColor(2, image.height() // 2), [], 99
+    for x in range(4, image.width() - 4):
+        if all(image.pixelColor(x, y) == back for y in range(4, image.height() - 4)):
+            empty += 1
+        else:
+            if empty > 14 * ratio:
+                starts.append(round(x / ratio))
+            empty = 0
+    return starts
+
+
+def has_colour(picker, row, colour):
+    results = picker.results
+    image = results.viewport().grab(results.visualItemRect(results.item(row))).toImage()
+    return any(
+        max(abs(a - b) for a, b in zip(image.pixelColor(x, y).getRgb(), colour.getRgb())) < 12
+        for x in range(image.width())
+        for y in range(image.height())
+    )
+
+
+def test_picker_columns_line_up():
+    document("H", "H_long_name_of_a_box", "Hq")
+    vimpick.pick_object_everywhere()
+    wait(200)
+    picker = dialog()
+    try:
+        starts = [column_starts(picker, row) for row in (1, 2)]
+        equal([len(s) for s in starts], [2, 2])
+        equal(abs(starts[0][1] - starts[1][1]) <= 1, True)
+        picker.prompt.setText("hq")
+        wait(100)
+        equal(picker.results.count(), 1)
+        equal(abs(column_starts(picker, 0)[1] - starts[0][1]) <= 1, True)
+    finally:
+        picker.close()
+
+
+def test_picker_colours_the_matching_letters():
+    document("HHH", "HHHH")
+    for sheet in ("", "QMainWindow QListView { background: #ffffff; color: #202020 }"):
+        old = app.styleSheet()
+        app.setStyleSheet(old + sheet)
+        vimpick.pick_object()
+        wait(200)
+        picker = dialog()
+        try:
+            if sheet:  # the text colours depend on it
+                equal(picker.table.back.name(), "#ffffff")
+            for query, found in (("", False), ("hh", True)):
+                picker.prompt.setText(query)
+                wait(100)
+                colours = picker.table.colours
+                equal({k[0] for k in colours}, {True, False})
+                for selected, *rest in list(colours):
+                    match = colours[(selected, *rest)][2]
+                    equal((query, has_colour(picker, 0 if selected else 1, match)), (query, found))
+        finally:
+            picker.close()
+            app.setStyleSheet(old)
+            wait(100)
+
+
 def test_picker_keys():
     document("A", "B", "C")
     view_3d().setFocus()

@@ -58,24 +58,9 @@ A page in FreeCAD's preferences that lists every key and can change it, for peop
 - [ ] A single key or all keys can be reset to the defaults.
 - [ ] Changes work without a restart.
 
-### 14. Highlight the matching letters in searches
-Shows why a row was found: the letters that match the query stand out.
-- [ ] The matching letters of each row have the complementary colour of the accent colour, and follow the query while you type.
-- [ ] They are the letters that the fuzzy search really matched, also when they are not next to each other.
-- [ ] They stay readable on the selected row and in light and dark themes. If the contrast is too low, the colour is made lighter or darker.
-- [ ] It works in every search dialog, including the formula searches (item 10), and in the `/` search of the tree.
-- [ ] Long lists stay as fast as now.
-- [ ] A unit test checks which letters match, and a GUI test checks the pixels.
-
-### 15. Show search results as a table
-Each row is one line of text today: the name, some spaces and the details. Nothing lines up, which looks crowded, above all in the file search and in the search through all documents.
-- [ ] Results are in aligned columns without visible lines, with some space between columns and rows.
-- [ ] Files: name, folder. Objects: name, type, and the document if several are searched. The other searches get fitting columns, too.
-- [ ] The name comes first and stands out; the details are dimmer.
-- [ ] Text that is too long is shortened with `…`: a folder in the middle, so that its start and end stay visible. The name is shortened last.
-- [ ] The columns do not jump while you type, and fit when the window is resized.
-- [ ] It is readable in light and dark themes, and works with the highlighted letters (item 14).
-- [ ] Long lists stay as fast as now, and a GUI test checks that the columns line up.
+### 14. Highlight the matching letters in the tree's `/` search
+The search dialogs do it already. The tree is FreeCAD's own widget, so it needs its own way of painting.
+- [ ] The matching letters have the same colour as in the search dialogs, and disappear when the search ends.
 
 ## Known bugs
 
