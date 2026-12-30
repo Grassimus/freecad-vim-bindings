@@ -23,6 +23,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `\se`, `\sE` | find a constraint in this sketch, a formula in the document |
 | `\e` | go to the model tree, or hide it |
 | `\tt`, `\tc`, `\tr`, `\ts` | show or hide Tasks, Python console, Report view, Selection view |
+| `\pp`, `\pk`, `\bc`, ... | Pad, Pocket, Cut and FreeCAD's other tools, grouped by workbench |
 | `\sc` | search FreeCAD's commands |
 | `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |

@@ -17,6 +17,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `<leader>e` goes to the selection in the tree, or hides the Model panel. `<leader>tt`, `tc`, `tr` and `ts` show or hide Tasks, Python console, Report view and Selection view.
 - `p` in the tree pastes next to the selected object, in the same folder, part or body.
 - `Enter` in the tree expands and collapses; `o` opens.
+- Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
