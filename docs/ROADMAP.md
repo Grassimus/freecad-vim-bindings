@@ -50,15 +50,17 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ### 10. Find references in a sketch
 `/` opens a small popup with a fuzzy search while a sketch or a similar tool is open. No FreeCAD 1.1.1 shortcut uses `/` in the workbenches we test.
-- [ ] Agree on what the list contains: geometry, constraints, external geometry, or all of them.
+- [ ] One search lists everything that has a name, for example named constraints.
+- [ ] A second search lists everything that contains named things, for example sketches with named constraints and spreadsheets with aliases. Agree on its key.
 - [ ] Agree on which other tools count as similar, for example choosing a face or an edge for Pad.
 - [ ] The current match is highlighted in the 3D view, Enter selects it, and Esc restores the selection from before.
 - [ ] The popup leaves the sketch open and most of the view visible.
 - [ ] All other letters still belong to FreeCAD, and the shortcut comparison passes.
 
 ### 11. Key editor in the settings
-A page in FreeCAD's preferences that lists every key and can change it.
-- [ ] Decide where its changes are stored and which wins, the page or `init.py`. The addon must not rewrite the user's `init.py`.
+A page in FreeCAD's preferences that lists every key and can change it, for people who do not want to write an `init.py`.
+- [ ] Whatever the user changed wins over the defaults. If the page and `init.py` set the same key, the later change wins.
+- [ ] Its changes are stored in FreeCAD's settings. The addon never rewrites the user's `init.py`.
 - [ ] It lists all actions with their keys, can be searched, and shows which keys come from `init.py`.
 - [ ] It records a new key by pressing it, and warns about conflicts with the addon and with FreeCAD.
 - [ ] A single key or all keys can be reset to the defaults.
