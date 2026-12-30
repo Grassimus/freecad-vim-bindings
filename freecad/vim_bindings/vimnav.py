@@ -255,11 +255,14 @@ class NavFilter(QtCore.QObject):
             except RuntimeError:
                 pass
 
-    def remember_focus(self, old):
+    def remember_focus(self, old, new):
         """Note the focus when a dialog or another program takes over."""
         main = Gui.getMainWindow()
         try:
-            if old.window() is not main or main.isActiveWindow():
+            if old.window() is not main:
+                return
+            # while a dialog opens, the main window may still count as active
+            if main.isActiveWindow() if new is None else new.window() is main:
                 return
             # FreeCAD may have gone to the 3D view before it asks something
             stolen = self.acted is not None and main.centralWidget().isAncestorOf(old)
@@ -306,7 +309,7 @@ class NavFilter(QtCore.QObject):
 
     def attach(self, old, new):
         if old is not None:
-            self.remember_focus(old)
+            self.remember_focus(old, new)
         if new is None:
             return
         self.watch_tool()
