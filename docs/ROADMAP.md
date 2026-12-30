@@ -74,6 +74,16 @@ Closes what is being edited, such as a sketch, a Pad or another tool, and keeps 
 - [ ] With nothing open, it does nothing. It never closes the document or FreeCAD.
 - [ ] A GUI test covers a sketch, a Pad and a tool of another workbench.
 
+### 13. Open or reveal from a search
+Enter opens files and documents, but in the object searches it only selects the object and shows it in the tree.
+- [ ] Enter opens the object, like `o` in the tree: a sketch or Pad for editing, a spreadsheet in its tab. An object that cannot be opened is shown in the tree instead.
+- [ ] `Shift+Enter` shows the object in the tree, as Enter does today.
+- [ ] In the file and document searches, `Shift+Enter` shows the document in the tree if it is open.
+- [ ] Agree on what Enter does while another sketch or tool is open. Nothing is lost silently.
+- [ ] Both keys work in insert and normal mode and can be changed in `init.py`. The search box shows them.
+- [ ] The formula searches (item 10) use the same two keys.
+- [ ] A GUI test covers a sketch, a spreadsheet and an object that cannot be opened.
+
 ## Known bugs
 
 None at the moment.
