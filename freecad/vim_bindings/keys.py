@@ -46,6 +46,7 @@ _ACTIONS = [
     ("tree_half_down", "half a page down", LISTS, "ctrl-d"),
     ("tree_half_up", "half a page up", LISTS, "ctrl-u"),
     ("tree_search", "search", LISTS, "/"),
+    ("tree_search_back", "search backwards", LISTS, "?"),
     ("tree_next", "next match", LISTS, "n"),
     ("tree_previous", "previous match", LISTS, "N"),
     ("tree_open", "open (same as double-click)", ("tree",), "o"),
@@ -186,22 +187,20 @@ DEFAULTS = [
     *(("macro_run_" + s, "nv", "<leader>m" + s) for s in SLOTS),
     *(("macro_assign_" + s, "nv", "<leader>M" + s) for s in SLOTS),
     ("command_line", "nv", ":"),
-    ("toggle_tree", "nv", "\\"),
-    ("toggle_visibility", "nv", "."),
-    ("help", "nv", "?", ("tree", "sheet")),
-    ("help", "n", "?", ("properties", "tasks")),
-    ("window_left", "nv", "<C-h> H"),
-    ("window_down", "nv", "<C-j> J"),
-    ("window_up", "nv", "<C-k> K"),
-    ("window_right", "nv", "<C-l> L"),
+    ("help", "nv", "g?", ("tree", "sheet")),
+    ("help", "n", "g?", ("properties", "tasks")),
+    ("window_left", "nv", "<C-w>h <C-h>"),
+    ("window_down", "nv", "<C-w>j <C-j>"),
+    ("window_up", "nv", "<C-w>k <C-k>"),
+    ("window_right", "nv", "<C-w>l <C-l>"),
     ("window_left", "niv", "<C-h>", ("text",)),
     ("window_down", "niv", "<C-j>", ("text",)),
     ("window_up", "niv", "<C-k>", ("text",)),
     ("window_right", "niv", "<C-l>", ("text",)),
-    ("window_left", "n", "H", ("text",)),
-    ("window_down", "n", "J", ("text",)),
-    ("window_up", "n", "K", ("text",)),
-    ("window_right", "n", "L", ("text",)),
+    ("window_left", "nv", "<C-w>h", ("text",)),
+    ("window_down", "nv", "<C-w>j", ("text",)),
+    ("window_up", "nv", "<C-w>k", ("text",)),
+    ("window_right", "nv", "<C-w>l", ("text",)),
     # tree and properties
     ("tree_down", "nv", "j"),
     ("tree_up", "nv", "k"),
@@ -212,19 +211,22 @@ DEFAULTS = [
     ("tree_half_down", "nv", "<C-d>"),
     ("tree_half_up", "nv", "<C-u>"),
     ("tree_search", "nv", "/"),
+    ("tree_search_back", "nv", "?"),
     ("tree_next", "nv", "n"),
     ("tree_previous", "nv", "N"),
     ("tree_open", "nv", "<CR> o"),
-    ("tree_rename", "nv", "r"),
-    ("tree_visual", "n", "v"),
-    ("tree_leave_visual", "v", "<Esc> v"),
-    ("tree_copy", "nv", "y"),
+    ("tree_rename", "nv", "cc"),
+    ("tree_visual", "n", "v V"),
+    ("tree_leave_visual", "v", "<Esc> v V"),
+    ("tree_copy", "n", "yy"),
+    ("tree_copy", "v", "y"),
+    ("tree_cut", "n", "dd"),
+    ("tree_cut", "v", "d"),
     ("tree_cut", "nv", "x"),
     ("tree_paste", "nv", "p"),
-    ("tree_delete", "nv", "d"),
     ("tree_undo", "nv", "u"),
     ("tree_redo", "nv", "<C-r>"),
-    ("property_edit", "n", "<CR> r i"),
+    ("property_edit", "n", "<CR> i cc"),
     # tasks
     ("task_left", "n", "h"),
     ("task_down", "n", "j"),
@@ -247,7 +249,7 @@ DEFAULTS = [
     ("sheet_last", "nv", "G"),
     ("sheet_half_down", "nv", "<C-d>"),
     ("sheet_half_up", "nv", "<C-u>"),
-    ("sheet_edit", "nv", "i a r <CR>"),
+    ("sheet_edit", "nv", "i a <CR>"),
     ("sheet_replace", "nv", "s"),
     ("sheet_replace", "n", "cc"),
     ("sheet_replace", "v", "c"),
@@ -263,7 +265,7 @@ DEFAULTS = [
     ("sheet_undo", "nv", "u"),
     ("sheet_redo", "nv", "<C-r>"),
     # text fields
-    ("text_normal", "i", "jj"),
+    ("text_normal", "i", "<Esc>"),
     ("text_left", "nv", "h"),
     ("text_right", "nv", "l"),
     ("text_word", "nv", "w"),
@@ -310,15 +312,14 @@ DEFAULTS = [
     ("text_leave_visual", "v", "<Esc> v"),
     # search dialogs
     ("picker_choose", "in", "<CR>"),
-    ("picker_close", "in", "<Esc>"),
-    ("picker_close", "n", "q"),
-    ("picker_down", "in", "<C-n> <C-j> <Down>"),
+    ("picker_close", "n", "<Esc> q"),
+    ("picker_down", "in", "<C-n> <Down>"),
     ("picker_down", "n", "j"),
-    ("picker_up", "in", "<C-p> <C-k> <Up>"),
+    ("picker_up", "in", "<C-p> <Up>"),
     ("picker_up", "n", "k"),
     ("picker_half_down", "in", "<C-d>"),
     ("picker_half_up", "in", "<C-u>"),
-    ("picker_first", "n", "g"),
+    ("picker_first", "n", "gg"),
     ("picker_last", "n", "G"),
     ("picker_insert", "n", "i a"),
     # : line
@@ -332,6 +333,13 @@ DEFAULTS = [
     ("cmdline_delete_word", "i", "<C-w>"),
     ("cmdline_clear", "i", "<C-u>"),
 ]
+# modes in which the config file may use an action, besides those of DEFAULTS
+OTHER_MODES = {
+    "toggle_tree": "nv",
+    "toggle_visibility": "nv",
+    "tree_delete": "nv",
+    "picker_close": "i",
+}
 GROUPS = {
     "<leader>s": "search ...",
     "<leader>m": "run macro ...",
@@ -340,7 +348,7 @@ GROUPS = {
 # keys that are not mappings, for the help
 NOTES = [
     ("Text fields, normal mode", "1 2 3 ...", "repeat, before a motion or command"),
-    ("Text fields, normal mode", "Enter  Esc", "confirm, cancel (also in insert mode)"),
+    ("Text fields, normal mode", "Enter  Esc", "confirm, cancel"),
     ("Spreadsheet", "=", "start a formula"),
     ("Search dialogs", "Backspace", "with an empty query: parent folder"),
 ]
@@ -368,4 +376,6 @@ def default_keymap():
 for _row in DEFAULTS:
     # the modes a panel's action makes sense in, e.g. u is undo or lower case
     ACTIONS[_row[0]].modes |= set(_row[1])
+for _name, _modes in OTHER_MODES.items():
+    ACTIONS[_name].modes |= set(_modes)
 active = default_keymap()  # what the keys do now; :source replaces its content

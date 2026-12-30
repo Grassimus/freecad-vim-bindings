@@ -2,6 +2,7 @@
 """What the keys do in the real program. Add a test_... function per feature."""
 
 import os
+import re
 import sys
 import tempfile
 import traceback
@@ -41,6 +42,18 @@ def use_config(text):
     vimcmd.execute("source")
 
 
+def key(name, mode="n", panel=None):
+    """How to type an action's key, so that the tests also run with a config file."""
+    km = keys_module.active
+    for m in sorted(km.mappings, key=lambda m: not m.user):
+        if m.mode == mode and m.name == name and (panel is None or m.applies(panel)):
+            typed = {"<CR>": "\r", "<Esc>": "\x1b"}
+            return "".join(
+                typed.get(k) or re.sub("^<C-(.)>$", r"^\1", k) for k in km.expand(m.keys)
+            )
+    raise AssertionError("no key for " + name)
+
+
 def shown_error():
     return vimui._toast.text() if vimui._toast else ""
 
@@ -77,16 +90,18 @@ def dialog():
 
 def test_rename():
     doc = document("A")
+    normal = key("text_normal", "i", "text")
+    cancel = "\x1b\x1b" if normal == "\x1b" else "\x1b"
     for typed, label in (
-        ("rNew\r", "New"),
-        ("rjj0iX\r", "XNew"),  # jj keeps the preselected name
-        ("rfoo\x1b", "XNew"),  # Esc cancels from insert mode
-        ("rfoojj\x1b", "XNew"),  # ... and from normal mode
-        ("rjjciwpad\r", "pad"),
-        ("rHJKL\r", "HJKL"),  # capitals are text here
+        ("New\r", "New"),
+        (normal + "0iX\r", "XNew"),  # keeps the preselected name
+        ("foo" + cancel, "XNew"),  # Esc cancels from insert mode
+        ("foo" + normal + "\x1b", "XNew"),  # ... and from normal mode
+        (normal + "ciwpad\r", "pad"),
+        ("HJKL\r", "HJKL"),  # capitals are text here
     ):
         tree_at(doc.A.Label)
-        keys(typed)
+        keys(key("tree_rename") + typed)
         wait(150)
         equal((typed, doc.A.Label, focus()), (typed, label, "TreeWidget"))
 
@@ -104,11 +119,15 @@ def test_tree_moves_and_visual_mode():
     equal(selected(), ["C"])
 
 
-def test_dot_toggles_visibility():
+def test_toggle_visibility():
     doc = document("A")
     tree_at("A")
     before = doc.A.ViewObject.Visibility
-    keys(".", 200)
+    if keys_module.active.leader == (" ",):
+        keys(key("toggle_visibility"), 200)
+    else:
+        wait(400)  # FreeCAD enables its command a moment after the selection
+        keys(" ", 200)  # FreeCAD's own key
     equal(doc.A.ViewObject.Visibility, not before)
 
 
@@ -144,9 +163,15 @@ def test_sketch_keeps_its_letters():
     wait(200)
     keys("h", 400)
     equal([c.Type for c in sketch.Constraints], ["Horizontal"])
-    keys("  ", 200)
+    before = sketch.ViewObject.Visibility
+    keys("  ", 200)  # here Space is FreeCAD's, even if it is the leader
+    equal((dialog(), sketch.ViewObject.Visibility), (None, before))
+    tree_at("S")
+    vimnav.move_focus(app.focusWidget(), "j")
+    keys("^k", 100)  # but not in a panel that the user moved into
+    keys(key("documents"), 200)
     equal(dialog().windowTitle(), "Open documents")
-    keys("\x1b", 200)
+    dialog().close()
     equal(Gui.ActiveDocument.getInEdit() is not None, True)
 
 
@@ -157,7 +182,7 @@ def test_find_file():
     doc.saveCopy(FOLDER + "/gear.FCStd")
     os.chdir(FOLDER)
     view_3d().setFocus()
-    keys(" sf")
+    keys(key("find_files"))
     wait(500)
     keys("mobr")
     equal(
@@ -209,7 +234,7 @@ def test_macro_slot():
     vimcmd.execute('macro 2 py doc.addObject("Part::Box", "FromSlot")')
     equal(vimmacro.title("2")[:3], ":py")
     view_3d().setFocus()
-    keys(" m2", 100)
+    keys(key("macro_run_2"), 100)
     wait(200)
     equal(doc.getObject("FromSlot") is not None, True)
 
@@ -272,7 +297,7 @@ def test_tree_first_last_and_delete():
     equal(current_item(), "C")
     keys("ggllj", 60)
     equal(selected(), ["B"])
-    keys("d", 200)
+    keys(key("tree_cut"), 300)
     equal([o.Name for o in doc.Objects], ["A", "C"])
     keys("u", 300)
     equal(sorted(o.Name for o in doc.Objects), ["A", "B", "C"])
@@ -287,38 +312,47 @@ def test_tree_next_match():
         equal((typed, current_item()), (typed, item))
 
 
-def test_backslash_goes_to_the_tree_and_back():
+def test_tree_cut_and_paste():
+    doc = document("A", "B")
+    tree_at("B")
+    keys(key("tree_cut"), 300)
+    equal([o.Name for o in doc.Objects], ["A"])
+    tree_at("A")
+    keys(key("tree_paste"), 500)
+    equal([o.Label for o in doc.Objects], ["A", "B"])
+
+
+def test_to_the_tree_and_back():
     document("A")
     view_3d().setFocus()
     Gui.Selection.addSelection("T", "A")
     wait(200)
-    keys("\\", 100)
+    keys_module.ACTIONS["toggle_tree"]()
+    wait(100)
     equal(focus(), "TreeWidget")
-    keys("\\", 100)
+    keys_module.ACTIONS["toggle_tree"]()
+    wait(100)
     equal(focus(), "View3DInventorViewer")
 
 
 def test_picker_keys():
     document("A", "B", "C")
     view_3d().setFocus()
-    keys(" /", 150)
+    keys(key("objects"), 150)
     results = dialog().results
     row = results.currentRow
     keys("^n^n")
     equal(row(), 2)
     keys("^p")
     equal(row(), 1)
-    keys("^j")
-    equal(row(), 2)
-    keys("^k")
-    equal(row(), 1)
-    keys("xjj")  # jj leaves the x, and only that
+    normal = key("text_normal", "i", "picker")
+    keys("x" + normal)  # leaves the x, and only that
     equal((dialog().prompt.text(), dialog().normal), ("x", True))
     keys("i")
     QtGui.QApplication.focusWidget().clear()
-    keys("jjG", 60)
+    keys(normal + "G", 60)
     equal(row(), 2)
-    keys("g")
+    keys(key("picker_first"))
     equal(row(), 0)
     keys("jk", 60)
     equal(row(), 0)
@@ -361,7 +395,7 @@ def test_text_operators():
         doc.A.Label = start
         wait(100)
         tree_at(start)
-        keys("r" + typed, 40)
+        keys(key("tree_rename") + typed.replace("jj", key("text_normal", "i", "text"), 1), 40)
         keys("\r", 150)
         equal((typed, doc.A.Label), (typed, label))
 
@@ -388,7 +422,7 @@ def test_task_panel():
     )
     field.setFocus()
     wait(100)
-    keys("jj", 60)  # out of the number field that the tool focused
+    keys(key("text_normal", "i", "text"), 60)  # out of the number field that the tool focused
     equal((app.focusWidget() is field, tasks.cursor is field), (False, True))
     before = field.text()
     keys("\r", 100)
@@ -409,8 +443,8 @@ map("n", "<leader>n", "<cmd>new FromConfig<CR>", desc="new document")
 map("n", "gz", lambda: App_new("FromFunction"), panel="tree")
 map("i", "jk", "<Esc>")
 map("n", "x", fc.tree_open, panel="tree")
-map("n", "r", "<cmd>noh<CR>", panel="tree")
-vim.keymap.delete("i", "jj")
+map("n", "c", "<cmd>noh<CR>", panel="tree")
+vim.keymap.delete("i", "<Esc>")
 
 def App_new(name):
     import FreeCAD
@@ -427,7 +461,7 @@ def App_new(name):
     App.setActiveDocument(doc.Name)
     wait(200)
     tree_at("A")
-    keys("r", 100)  # no longer renames
+    keys("c", 100)  # does not wait for the built-in cc
     equal((focus(), selected()), ("TreeWidget", []))
     keys("gz", 200)
     equal(App.ActiveDocument.Label, "FromFunction")
@@ -441,7 +475,8 @@ def test_config_escape_keys():
     use_config("""
 vim.keymap.set("i", "jk", "<Esc>")
 vim.keymap.set("i", "kjl", "<Esc>")
-vim.keymap.delete("i", "jj")
+vim.keymap.set("n", "r", fc.tree_rename)
+vim.keymap.delete("i", "<Esc>")
 """)
     doc = document("A")
     for typed, label in (
@@ -478,7 +513,9 @@ def test_config_view_key_beats_sketcher():
 
 
 def test_config_errors_keep_the_old_mappings():
-    use_config('vim.keymap.set("n", "<leader>n", "<cmd>new Good<CR>")\nvim.o.ring = False')
+    use_config(
+        'vim.g.mapleader = " "\nvim.keymap.set("n", "<leader>n", "<cmd>new Good<CR>")\nvim.o.ring = False'
+    )
     equal(vimnav._filter.ring_spot(), None)
     for broken, line, words in (
         ("\nmap(", 2, "SyntaxError"),
@@ -497,9 +534,9 @@ def test_config_errors_keep_the_old_mappings():
     vimconfig.start()  # as at startup: a broken file must not stop it
     wait(2200)  # shown once the main window is visible
     equal(shown_error().startswith("Built-in keys only. " + vimconfig.PATH), True)
-    use_config("def broken():\n    1/0\nvim.keymap.set('n', '<leader>n', broken)")
+    use_config("def broken():\n    1/0\nvim.keymap.set('n', 'gz', broken, panel='view')")
     view_3d().setFocus()
-    keys(" n", 200)
+    keys("gz", 200)
     equal("%s:2: ZeroDivisionError" % vimconfig.PATH in shown_error(), True)
 
 
@@ -508,7 +545,7 @@ def test_config_options_and_set():
     equal(vimui.accent().name(), "#ff0000")
     doc = document("A")
     tree_at("A")
-    keys("rA2\r", 60)
+    keys(key("tree_rename") + "SA2\r", 60)
     wait(150)
     equal(doc.A.Label, "A2")
     vimcmd.execute("set startmode=insert")
@@ -539,10 +576,72 @@ def test_config_command_creates_an_example():
 def test_config_keys_are_in_the_help():
     use_config('vim.keymap.set("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")')
     text = vimui.help_html()
-    for part in ("Space s f", "Space p", "[P]ad", "Ctrl+h", "jj", "gg", "ZZ"):
+    for part in ("\\sf", "\\p", "[P]ad", "Ctrl+w h", "Ctrl+h", "gg", "ZZ"):
         equal((part, part in text), (part, True))
     for action in keys_module.ACTIONS.values():
         equal((action.name, bool(action.code or action.run)), (action.name, True))
+
+
+def test_config_none_escape():
+    use_config("")
+    doc = document("A")
+    tree_at("A")
+    keys("ccfoo\x1b", 60)
+    editor = app.focusWidget()
+    equal((focus(), editor.property("vim_mode"), editor.text()), ("ExpLineEdit", "normal", "foo"))
+    keys("v", 60)
+    equal(editor.property("vim_mode"), "visual")
+    keys("\x1b", 60)
+    equal(editor.property("vim_mode"), "normal")
+    keys("\x1b", 100)
+    equal((focus(), doc.A.Label), ("TreeWidget", "A"))
+    view_3d().setFocus()
+    keys("\\/x\x1b", 100)
+    equal((dialog().normal, dialog().prompt.text()), (True, "x"))
+    keys("\x1b", 100)
+    equal(dialog(), None)
+
+
+def test_config_none_escape_in_a_cell():
+    use_config("")
+    sheet = sheet_cells(B1="1")
+    keys("ggiab\x1b0x\r", 100)
+    equal(sheet.getContents("A1").strip("'"), "b")
+
+
+def test_config_none_window_keys():
+    use_config("")
+    document("A")
+    view_3d().setFocus()
+    keys("^wh", 100)
+    equal(focus() in ("TreeWidget", "PropertyEditor"), True)
+    tree_at("A")
+    keys("^wj", 100)
+    equal(focus(), "PropertyEditor")
+    keys("^wk^wl", 100)
+    equal(focus(), "View3DInventorViewer")
+
+
+def test_config_none_tree_keys():
+    use_config("")
+    doc = document("Lid", "Gear", "Gear2")
+    tree_at("Lid")
+    keys("yyp", 400)
+    equal(len(doc.Objects), 4)
+    vimnav._filter.tree.query, vimnav._filter.tree.backwards = "gea", True
+    for typed, item in (("n", "Gear2"), ("n", "Gear")):  # after ?, n goes back
+        keys(typed, 60)
+        equal((typed, current_item()), (typed, item))
+    vimnav._filter.tree.find(app.focusWidget(), app.focusWidget().currentIndex(), False)
+    equal(current_item(), "Gear")
+    vimnav._filter.tree.backwards = False
+    before = doc.Gear.ViewObject.Visibility
+    view_3d().setFocus()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection("T", "Gear")
+    wait(200)
+    keys(" ", 200)  # with the leader on \\, FreeCAD has Space back
+    equal(doc.Gear.ViewObject.Visibility, not before)
 
 
 def run():

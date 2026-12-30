@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 import pytest
 from vim_bindings.keymap import OTHER, Keymap, KeymapError, Mapping, Sequence, parse, show
-from vim_bindings.keys import ACTIONS, DEFAULTS, default_keymap
+from vim_bindings.keys import ACTIONS, DEFAULTS, OTHER_MODES, default_keymap
 
 
 @pytest.mark.parametrize(
@@ -104,8 +104,8 @@ def test_sequences():
     assert feed(s, "gg") == [[], ["first"]]
     assert feed(s, "gj") == [[], ["down"]]  # a broken start is dropped
     assert feed(s, "gx") == [[], None]
-    assert feed(s, "<Space>sf") == [[], [], ["files"]]
-    assert feed(s, "<Space>j") == [[], []]  # an unknown leader key only cancels
+    assert feed(s, "\\sf") == [[], [], ["files"]]
+    assert feed(s, "\\j") == [[], []]  # an unknown leader key only cancels
     assert feed(s, "j") == [["down"]]
 
 
@@ -137,7 +137,37 @@ def test_every_default_is_reachable():
 
 
 def test_table():
-    assert {row[0] for row in DEFAULTS} == set(ACTIONS)
+    assert {row[0] for row in DEFAULTS} | set(OTHER_MODES) == set(ACTIONS)
     for action in ACTIONS.values():
         assert action.desc
         assert action.panels or not action.code or action.name.startswith("window_")
+
+
+@pytest.mark.parametrize(
+    "mode, panel, lhs, name",
+    [
+        ("n", "view", "\\sf", "find_files"),
+        ("n", "view", "<C-w>h", "window_left"),
+        ("n", "text", "<C-w>l", "window_right"),
+        ("i", "text", "<Esc>", "text_normal"),
+        ("i", "picker", "<Esc>", "text_normal"),
+        ("n", "picker", "<Esc>", "picker_close"),
+        ("n", "picker", "gg", "picker_first"),
+        ("n", "tree", "cc", "tree_rename"),
+        ("n", "tree", "yy", "tree_copy"),
+        ("n", "tree", "dd", "tree_cut"),
+        ("v", "tree", "d", "tree_cut"),
+        ("n", "tree", "?", "tree_search_back"),
+        ("n", "sheet", "g?", "help"),
+    ],
+)
+def test_defaults_are_those_of_vim(mode, panel, lhs, name):
+    assert default_keymap().resolve(mode, panel, parse(lhs))[0].name == name
+
+
+@pytest.mark.parametrize("panel", ["view", "tree", "tasks", "sheet", "text"])
+def test_keys_that_vim_does_not_have_are_free(panel):
+    km = default_keymap()
+    for key in (" ", "H", "J", "K", "L") + (("r", ".") if panel != "text" else ()):
+        assert km.resolve("n", panel, (key,)) == (None, False)
+    assert km.resolve("i", "text", ("j",)) == (None, False)

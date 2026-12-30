@@ -6,7 +6,8 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ### 3. Show and hide panels
 SPEC: "Showing and hiding panels".
-- [ ] `\` and `Space t t/c/r/s` work from the 3D view, the tree and a sketch.
+- [ ] Choose a default key for the Model panel: `\` is the leader now.
+- [ ] It and `<leader>tt/tc/tr/ts` work from the 3D view, the tree and a sketch.
 - [ ] Focus never ends up in a hidden panel.
 - [ ] A GUI test hides Tasks while Pad is open, shows it again, and finishes the Pad.
 - [ ] Overlay mode is tested.
@@ -24,7 +25,7 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 - [ ] A GUI test checks the normal-mode colour.
 
 ### 6. Show it in the README
-- [ ] A GIF of about 15 seconds: rename, panel movement, `Space s f`, `:w`.
+- [ ] A GIF of about 15 seconds: rename, panel movement, `\sf`, `:w`.
 
 ### 7. Release
 - [ ] CI is green on `main`, and the CHANGELOG has a date.
@@ -34,16 +35,15 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 ## Known bugs
 
 Found on FreeCAD 1.1.1 while testing every key:
-- `/` in the tree loses the focus to the 3D view after the first letter.
+- `/` and `?` in the tree lose the focus to the 3D view after the first letter.
 - `x`, `dd`, `s` and `cc` in spreadsheets do not empty the cell.
-- `x` (cut) in the tree does nothing, because FreeCAD's Cut is not active there.
 - `G` and `N` in the tree extend the selection, because Shift is held.
 
 ## Later
 
 - `j` and `k` in open dropdown lists.
 - Selecting tree items that are not next to each other. Agree on the keys first.
-- Test opening IGES, BREP, STL, 3MF, OBJ and DXF files from `Space s f`.
+- Test opening IGES, BREP, STL, 3MF, OBJ and DXF files from the file search.
 - Test FreeCAD versions older than 1.1.1, if they are worth supporting, then lower `freecadmin`.
 - Test macOS. There, Qt swaps Ctrl and Cmd.
 - Apply to FreeCAD's Addon Index.

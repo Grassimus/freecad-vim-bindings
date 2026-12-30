@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Small vim emulation for FreeCAD's single-line text fields (e.g. tree rename).
 
-Fields start in INSERT; jj -> NORMAL. Enter and Esc are left alone, so from
-either mode Enter confirms and Esc cancels, back to the tree.
+Fields start in INSERT; Esc -> NORMAL, and Esc again cancels. Enter always
+confirms. With another key for NORMAL, such as jj, Esc cancels at once.
 """
 
 import time

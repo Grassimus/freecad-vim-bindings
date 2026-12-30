@@ -4,7 +4,7 @@
 
 Neovim and yazi users can use FreeCAD without reaching for the mouse between modelling steps, and without relearning FreeCAD's own shortcuts.
 
-The defaults follow common Neovim setups: `jj` leaves insert mode, `Space` is the leader, Ctrl+hjkl moves between panels, and searches use Telescope's keys.
+The defaults are vim's own keys: Esc leaves insert mode, `\` is the leader, and Ctrl+w with `hjkl` moves between panels. Where vim has no key, they follow common plugins: searches use Telescope's keys. Personal keys, such as `jj` or `Space` as leader, belong in the config file.
 
 **Not goals:** drawing sketch geometry by keyboard, replacing FreeCAD's shortcuts, vim keys in the Python console or multi-line editors, and a complete vim.
 
@@ -18,38 +18,40 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 ### 3D view and sketches
 
-- FreeCAD's shortcuts behave as they do without the addon. The one exception is `Space`, the leader key.
-- Ctrl/Shift+hjkl, `.`, `:`, `\`, `ZZ` and `ZQ` work only where no FreeCAD shortcut uses them.
+- FreeCAD's shortcuts behave as they do without the addon. This includes `Space`, which shows and hides objects.
+- The leader, Ctrl+w, Ctrl+hjkl, `:`, `ZZ` and `ZQ` work only where no FreeCAD shortcut uses them.
+- If the config file makes `Space` the leader, it is taken from FreeCAD in the 3D view, but not while a sketch or tool is open. There it works only in a panel that the user moved into.
 
 ### Moving between panels
 
-- Ctrl+hjkl focuses the nearest panel in that direction: tree, properties, tasks, 3D view or spreadsheet. Shift+hjkl does the same outside text.
+- Ctrl+w and then `h j k l` focuses the nearest panel in that direction: tree, properties, tasks, 3D view or spreadsheet. Ctrl+hjkl does the same in one step, also in insert mode, and where FreeCAD uses Ctrl+W.
 - Going back prefers the panel you came from.
 - A ring in the accent colour surrounds the focused panel.
-- `\` jumps to the selected object in the tree, and back. **Planned:** see "Showing and hiding panels".
+- `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".
 
 ### Showing and hiding panels
 
-**Planned.** `\` works like Neo-tree in kickstart.nvim, and the rest sits in its `<leader>t` "[T]oggle" group.
+**Planned.** `\` is now the default leader, so the Model panel needs another default key; it is written as `\` here. It works like Neo-tree in kickstart.nvim, and the rest sits in its `<leader>t` "[T]oggle" group.
 
 | Keys | Panel |
 |---|---|
 | `\` | Model (tree and properties) |
-| `Space t t` | Tasks |
-| `Space t c` | Python console |
-| `Space t r` | Report view |
-| `Space t s` | Selection view |
+| `<leader>tt` | Tasks |
+| `<leader>tc` | Python console |
+| `<leader>tr` | Report view |
+| `<leader>ts` | Selection view |
 
 - `\` outside the tree shows the Model panel if it is hidden, and focuses the selected object. `\` in the tree hides the panel and returns focus to the 3D view.
-- `Space t …` shows a hidden panel without moving focus, and hides a visible one. If the hidden panel had focus, focus goes to the 3D view.
+- `<leader>t…` shows a hidden panel without moving focus, and hides a visible one. If the hidden panel had focus, focus goes to the 3D view.
 - Tree and properties share one FreeCAD panel, so they hide together.
 - Panels in FreeCAD's overlay mode toggle too.
 - Hiding Tasks never closes or cancels the tool that is open in it.
 
 ### Text fields
 
-- Fields open in insert mode. `jj` within 0.3 s switches to normal mode, and the field changes colour.
-- Enter confirms and Esc cancels from either mode. In visual mode, Esc returns to normal mode.
+- Fields open in insert mode. Esc switches to normal mode, and the field changes colour. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
+- Enter confirms from every mode.
+- With another key for normal mode, such as `jj`, `vim.keymap.delete("i", "<Esc>", panel="text")` makes Esc cancel at once.
 - Normal mode: `h l w b e W B E 0 ^ $ f F t T ; ,`, counts, `i a I A`, `x s r ~ D C S p P u Ctrl+r`, and `v`.
 - Operators `d c y` take any motion, themselves (`dd`), or a text object: `iw aw iW aW`, brackets and quotes.
 - Yank and delete use the system clipboard.
@@ -57,34 +59,35 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 ### Tree and properties
 
 - `j k` move, `l` expands or enters, `h` collapses or goes to the parent, `gg G Ctrl+d Ctrl+u` jump.
-- `o` opens, like a double-click. `r` renames or edits the value, `.` shows or hides.
+- `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
 - `Enter` currently opens as well. **Planned:** in the tree, Enter expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value.
-- `v` starts a range; `Esc` or `v` ends it. There is no other selection mode, and `Space` never selects.
-- `y x p d` copy, cut, paste and delete. `u` and `Ctrl+r` undo and redo. `/ n N` search.
+- `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
+- `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
+- `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
 
 ### Tasks
 
 - `hjkl gg G` move a visible cursor between controls. Enter presses, toggles or edits.
 - In a field opened that way, Enter keeps the value and Esc restores it.
-- In a number field that a tool focused itself, `jj` leaves the field and Enter still means OK.
+- In a number field that a tool focused itself, Esc leaves the field and keeps the value; Esc again closes the tool. Enter still means OK.
 
 ### Spreadsheets
 
-- `hjkl 0 $ gg G` move, with counts. `i a r Enter` edit, `s` and `cc` replace, `=` starts a formula.
+- `hjkl 0 $ gg G` move, with counts. `i a Enter` edit, `s` and `cc` replace, `=` starts a formula.
 - `v V` select cells or rows. `yy dd x p` copy, cut and paste.
 
 ### Leader keys
 
 | Keys | Action |
 |---|---|
-| `Space Space` | open documents, most recently used first |
-| `Space /`, `Space s g`, `Space s w` | objects here, in all documents, named like the selection |
-| `Space s f`, `Space s .` | find files, recent files |
-| `Space s c` | FreeCAD commands |
-| `Space s d`, `Space q` | objects with errors |
-| `Space s k`, `Space s h`, `Space s r`, `Space s s` | keys, help, resume, all searches |
-| `Space m 1…0`, `Space M 1…0` | run, assign a macro slot |
+| `<leader><leader>` | open documents, most recently used first |
+| `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
+| `<leader>sf`, `<leader>s.` | find files, recent files |
+| `<leader>sc` | FreeCAD commands |
+| `<leader>sd`, `<leader>q` | objects with errors |
+| `<leader>sk`, `<leader>sh`, `<leader>sr`, `<leader>ss` | keys, help, resume, all searches |
+| `<leader>m1…0`, `<leader>M1…0` | run, assign a macro slot |
 
 - The possible next keys appear at once. An unknown key cancels.
 - Matching is fuzzy with smartcase.
@@ -132,7 +135,7 @@ vim.keymap.delete("n", "ZQ")
 - `lhs` accepts nvim's notation: `<leader>`, `<C-h>`, `<S-h>`, `<Space>`, `<CR>`, `<Esc>`, `<F7>`, and sequences.
 - `<A-…>` is not supported, because Alt opens menus.
 - `rhs` is `<cmd>…<CR>` with anything the `:` line accepts, a built-in action from `fc`, a Python function, or `<Esc>` in insert mode.
-- `desc` is shown in the which-key box, in `Space s k` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
+- `desc` is shown in the which-key box, in `<leader>sk` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
 - Without `panel`, an action from `fc` works in its own panels. Anything else works everywhere except in `text`, `picker` and `cmdline`; in insert mode it works in `text`.
 - `delete` without `panel` removes the key from all panels except those three; in insert mode from all.
 - Every built-in key has a named action and is registered the same way, so each one can be moved or removed. `ACTIONS` in `keys.py` lists them. Counts, Enter and Esc in fields, and the `/` field are fixed.
@@ -145,7 +148,7 @@ vim.keymap.delete("n", "ZQ")
 2. FreeCAD's own shortcut, in the 3D view and while editing.
 3. A built-in key of the addon.
 
-So a config file can override a Sketcher key, but only if the user maps it for `panel="view"`. A mapping without `panel` never takes a key from FreeCAD.
+So a config file can override a Sketcher key, but only if the user maps it for `panel="view"`. A mapping without `panel` never takes a key from FreeCAD, except for `Space` as the leader.
 
 **Errors**
 - A broken file never blocks FreeCAD or the built-in keys. The message names the file and line.
@@ -169,8 +172,11 @@ An option in the config file wins over a stored `:set` value at startup and on `
 
 | Date | Decision | Reason |
 |---|---|---|
-| 2026-12-30 | `Space` never selects in the tree | `Space` is the leader, and `v` already selects ranges. |
-| 2026-12-30 | `.` toggles visibility instead of `Space` | `Space` is the leader. |
+| 2026-12-30 | `Space` never selects in the tree | `v` already selects ranges. |
+| 2026-12-30 | The defaults are vim's own keys | Personal keys belong in the config file, and FreeCAD keeps `Space`. |
+| 2026-12-30 | Esc leaves insert mode first and cancels second | It is vim's key. A mapping can restore cancelling at once. |
+| 2026-12-30 | `Space` may be the leader, but not while a sketch or tool is open | Editing belongs to FreeCAD. |
+| 2026-12-30 | Ctrl+hjkl stays next to Ctrl+w | It works in insert mode, and Ctrl+W may close the window on Linux. |
 | 2026-12-30 | The config file is Python with nvim's names, not Lua | FreeCAD has no Lua, and the addon should have no dependencies. Python keeps the nvim style, loops and functions. |
 | 2026-12-30 | The config file can name the panels `list`, `text`, `picker` and `cmdline` | Otherwise their keys could not be moved. |
 | 2026-12-30 | `\` and `Space t` toggle panels | Same as Neo-tree and the "[T]oggle" group in kickstart.nvim. |

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Vim/yazi-style keys for FreeCAD's panels. keys.py lists them.
 
-3D view:       FreeCAD's shortcuts come first, except for the leader key Space.
-While editing: (sketch, pad, ...) plain letters stay with FreeCAD, unless you
-               moved into the panel with Ctrl/Shift+hjkl.
+3D view:       FreeCAD's shortcuts come first, except for Space as leader.
+While editing: (sketch, pad, ...) plain letters and Space stay with FreeCAD,
+               unless you moved into the panel with a window key.
 """
 
 import traceback
@@ -355,7 +355,15 @@ class NavFilter(QtCore.QObject):
             if press:
                 self.sheet.count += key
             return True
-        everywhere = begun or self.leader_starts(w, panel == "tree")
+        if (
+            key == " " == keys.active.leader[0]
+            and not begun
+            and table is None
+            and is_editing()
+            and self.explicit is None
+        ):
+            return False  # Space belongs to FreeCAD while a sketch or tool is open
+        everywhere = begun or len(key) > 1 or self.leader_starts(w, panel == "tree")
         result = self.keys.peek(key, mode, panel, everywhere)
         if not press:
             if result is None:

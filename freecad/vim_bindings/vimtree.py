@@ -14,7 +14,6 @@ OBJECT_ITEM = 1001  # Gui::TreeWidget item type; documents are 1000
 COMMANDS = {
     "d": "Std_Delete",
     "y": "Std_Copy",
-    "x": "Std_Cut",
     "p": "Std_Paste",
     ".": "Std_ToggleVisibility",
     "u": "Std_Undo",
@@ -48,7 +47,7 @@ class TreeKeys(QtCore.QObject):
         super().__init__(nav)
         self.view = None  # tree that is in visual mode
         self.anchor = None  # start of the visual range
-        self.query = ""
+        self.query, self.backwards = "", False
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
     def mode(self, view):
@@ -143,10 +142,11 @@ class TreeKeys(QtCore.QObject):
                     break
                 index = following.sibling(following.row(), 0)
             self.goto(view, index)
-        elif k == "/":
-            self.search(view)
+        elif k in ("/", "?"):
+            self.backwards = k == "?"
+            SearchField(self, view)
         elif k in "nN" and len(k) == 1:
-            self.find(view, index, k == "n", True)
+            self.find(view, index, (k == "n") != self.backwards, True)
         elif not index.isValid():
             return
         elif k == "h":
@@ -182,6 +182,9 @@ class TreeKeys(QtCore.QObject):
             self.stop()
             view.setCurrentIndex(index)
             QtCore.QTimer.singleShot(0, lambda: self.open(view))
+        elif k == "x":
+            self.stop()
+            QtCore.QTimer.singleShot(0, self.cut)
         elif k in COMMANDS:
             self.stop()  # leaves visual mode but keeps the selection
             # later, because a command may open a dialog
@@ -190,6 +193,25 @@ class TreeKeys(QtCore.QObject):
     @staticmethod
     def run(_view, k):
         Gui.runCommand(COMMANDS[k])
+
+    @staticmethod
+    def cut():
+        """Copy and delete: FreeCAD's own Cut is not available in the tree."""
+        copied, clipboard = [], QtGui.QApplication.clipboard()
+
+        def note():
+            copied.append(True)
+
+        clipboard.dataChanged.connect(note)
+        try:
+            Gui.runCommand("Std_Copy")
+            QtGui.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
+        finally:
+            clipboard.dataChanged.disconnect(note)
+        if copied:  # not if the user cancelled FreeCAD's question
+            Gui.runCommand("Std_Delete")
+        else:
+            vimui.message("Nothing was copied, so nothing was cut", 4000)
 
     @staticmethod
     def edit(view, cell):
@@ -231,9 +253,6 @@ class TreeKeys(QtCore.QObject):
                 sheet.setFocus(Qt.OtherFocusReason)
 
     # -- search -----------------------------------------------------------
-    def search(self, view):
-        SearchField(self, view)
-
     def find(self, view, start, forward=True, skip_start=False):
         """Next match, smartcase, including collapsed items; wraps around."""
         if not self.query:
@@ -252,7 +271,7 @@ class TreeKeys(QtCore.QObject):
         if skip_start:
             order = order[1:] + order[:1]
         if not forward:
-            order = order[-2::-1] + order[-1:]
+            order = order[-2::-1] + order[-1:] if skip_start else order[:1] + order[:0:-1]
         fold = self.query == self.query.lower()
         for i in order:
             text = str(i.data() or "")
@@ -269,7 +288,7 @@ class SearchField(QtGui.QLineEdit):
         self.keys, self.view = keys, view
         self.start = QtCore.QPersistentModelIndex(keys.current(view))
         self.setProperty("vim_off", True)
-        self.setPlaceholderText("/")
+        self.setPlaceholderText("?" if keys.backwards else "/")
         height = self.sizeHint().height()
         self.setGeometry(0, view.height() - height, view.width(), height)
         self.textChanged.connect(self.jump)
@@ -278,7 +297,7 @@ class SearchField(QtGui.QLineEdit):
 
     def jump(self, text):
         self.keys.query = text
-        self.keys.find(self.view, QtCore.QModelIndex(self.start))
+        self.keys.find(self.view, QtCore.QModelIndex(self.start), not self.keys.backwards)
 
     def event(self, ev):
         if ev.type() == QtCore.QEvent.ShortcutOverride:
