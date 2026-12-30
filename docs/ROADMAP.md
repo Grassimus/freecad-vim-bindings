@@ -4,27 +4,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ## 0.1.0: first public release
 
-### 3. Show and hide panels
-SPEC: "Showing and hiding panels".
-- [ ] Choose a default key for the Model panel: `\` is the leader now.
-- [ ] It and `<leader>tt/tc/tr/ts` work from the 3D view, the tree and a sketch.
-- [ ] Focus never ends up in a hidden panel.
-- [ ] A GUI test hides Tasks while Pad is open, shows it again, and finishes the Pad.
-- [ ] Overlay mode is tested.
-
-### 4. Enter in the tree
-SPEC: "Tree and properties".
-- [ ] Enter expands and collapses, `o` opens, and Enter on an item without children does nothing.
-- [ ] Enter that confirms a rename does not also collapse the item.
-- [ ] Enter in properties still edits.
-
-### 5. Paste next to the selected object
-`p` in the tree puts the copy at the bottom of the document. It lands in the right place only if a folder is selected.
-- [ ] With an object selected, the copy goes into the same folder or body, directly below that object if FreeCAD allows it.
-- [ ] With a folder selected, the copy still goes into that folder.
-- [ ] One `u` undoes the paste and the move together.
-- [ ] Cut and paste works the same way, and a GUI test covers each case.
-
 ### 7. Check Catppuccin and other themes
 Highlights were tested with the default theme and an imitation of a dark one, not the real Catppuccin.
 - [ ] Focus ring, task cursor and visual mode are readable in Catppuccin Mocha and Latte.
@@ -41,23 +20,6 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ## 0.2.0
 
-### 10. Find formulas
-For when you roughly remember a formula, but not exactly or not where it is. Two fuzzy searches in a small popup, on leader keys, so that they also work while a sketch is open.
-- [ ] **In this sketch**, `<leader>se`: lists the constraints of the open sketch with name, formula and value. Enter selects the constraint and shows it in the 3D view.
-- [ ] **In the whole document**, `<leader>sE`: lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter opens the object or cell, and `Shift+Enter` shows it in the tree.
-- [ ] Typing matches the formula, the name and the object, for example `width / 2`, `Sheet.width` or `Pad Length`.
-- [ ] Constraints and cells that have a name but no formula are listed, too.
-- [ ] The search in a sketch leaves the sketch open, and Esc restores the selection and the focus from before.
-
-### 11. Key editor in the settings
-A page in FreeCAD's preferences that lists every key and can change it, for people who do not want to write an `init.py`.
-- [ ] Whatever the user changed wins over the defaults. If the page and `init.py` set the same key, the later change wins.
-- [ ] Its changes are stored in FreeCAD's settings. The addon never rewrites the user's `init.py`.
-- [ ] It lists all actions with their keys, can be searched, and shows which keys come from `init.py`.
-- [ ] It records a new key by pressing it, and warns about conflicts with the addon and with FreeCAD.
-- [ ] A single key or all keys can be reset to the defaults.
-- [ ] Changes work without a restart.
-
 ### 14. Highlight the matching letters in the tree's `/` search
 The search dialogs do it already. The tree is FreeCAD's own widget, so it needs its own way of painting.
 - [ ] The matching letters have the same colour as in the search dialogs, and disappear when the search ends.
@@ -68,9 +30,9 @@ None at the moment.
 
 ## Later
 
-- `j` and `k` in open dropdown lists.
 - Selecting tree items that are not next to each other. Agree on the keys first.
-- Test opening IGES, BREP, STL, 3MF, OBJ and DXF files from the file search.
+- `p` at the top level of a document still pastes at the bottom, because FreeCAD does not let Python change that order.
+- `Esc` in a number or text property keeps the typed value instead of the old one. `u` brings it back.
 - Test FreeCAD versions older than 1.1.1, if they are worth supporting, then lower `freecadmin`.
 - Test macOS. There, Qt swaps Ctrl and Cmd.
 - Apply to FreeCAD's Addon Index.
