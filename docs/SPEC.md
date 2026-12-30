@@ -69,6 +69,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
 - `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
+- While the search field is open, the matching letters in the tree have the same colour as in the search dialogs.
 
 ### Tasks
 

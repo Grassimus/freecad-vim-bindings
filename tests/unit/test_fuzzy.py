@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-from vim_bindings.fuzzy import fuzzy, matched
+from vim_bindings.fuzzy import fuzzy, matched, occurrences
 
 FILES = ["gear_housing.FCStd", "sub/motor_bracket.FCStd", "sub/deep/Lid.FCStd"]
 
@@ -7,6 +7,13 @@ FILES = ["gear_housing.FCStd", "sub/motor_bracket.FCStd", "sub/deep/Lid.FCStd"]
 def matches(query):
     scored = [(fuzzy(query, f), f) for f in FILES]
     return [f for score, f in sorted(scored, key=lambda x: -(x[0] or 0)) if score is not None]
+
+
+def test_occurrences():
+    assert occurrences("ar", "Bar Arm") == [1, 2, 4, 5]
+    assert occurrences("Ar", "Bar Arm") == [4, 5]
+    assert occurrences("aa", "aaa") == [0, 1]
+    assert occurrences("br", "Bar") == occurrences("", "Bar") == []
 
 
 def test_letters_in_order():

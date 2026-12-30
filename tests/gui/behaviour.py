@@ -412,6 +412,47 @@ def test_tree_search():
     equal((focus(), selected()), ("TreeWidget", ["Gear2"]))
 
 
+def test_tree_search_colours_the_matching_letters():
+    doc = document("Lid", "HHH", "HHHH")
+    long = "Gg" + 50 * "H"  # too long for the panel
+    doc.addObject("Part::Box", long)
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    group.addObject(doc.HHHH)
+    wait(300)
+    tree = tree_at("Lid")
+
+    def item(label):
+        match = QtCore.Qt.MatchExactly | QtCore.Qt.MatchRecursive
+        return tree.findItems(label, match)[-1]
+
+    def ink(label):
+        """The pixels of an item that are not background, and the matching letters."""
+        rect = tree.visualItemRect(item(label)).adjusted(48, 1, -2, -1)
+        start = tree.viewport().mapTo(main, rect.topLeft())
+        image = main.grab(QtCore.QRect(start, rect.size())).toImage()
+        spots = [(x, y) for x in range(image.width()) for y in range(image.height())]
+        colours = {spot: image.pixelColor(*spot).getRgb()[:3] for spot in spots}
+        back = max(set(colours.values()), key=list(colours.values()).count)
+        rgb = [vimui.match_colour([c / 255 for c in back], label == "HHH").getRgb()[:3]]
+        near = [s for s in spots if max(abs(a - b) for a, b in zip(colours[s], rgb[0])) < 30]
+        return {s for s in spots if colours[s] != back}, near
+
+    equal(ink("HHH")[1], [])
+    keys("/hh", 100)
+    equal((focus(), selected()), ("SearchField", ["HHH"]))
+    equal((bool(ink("HHH")[1]), ink("Lid")[1]), (True, []))
+    item("Group").setExpanded(True)  # the search is still open
+    wait(100)
+    equal(bool(ink("HHHH")[1]), True)
+    before = [ink(label)[0] for label in ("HHHH", long)]
+    keys("\x1b", 100)
+    for label, was in zip(("HHHH", long), before):
+        now, near = ink(label)  # the coloured letters lie exactly on the tree's own
+        equal((label, near, len(was ^ now) <= len(now) // 10), (label, [], True))
+    keys("/hh\r", 100)
+    equal((focus(), ink("HHH")[1], ink("HHHH")[1]), ("TreeWidget", [], []))
+
+
 def test_shift_does_not_extend_the_selection():
     document("Gear", "Lid", "Gear2")
     tree_at("Gear")
