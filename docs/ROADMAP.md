@@ -65,6 +65,17 @@ A page in FreeCAD's preferences that lists every key and can change it, for peop
 - [ ] A single key or all keys can be reset to the defaults.
 - [ ] Changes work without a restart.
 
+### 13. Open or reveal from a search
+Enter opens files and documents, but in the object searches it only selects the object and shows it in the tree.
+- [ ] Enter opens the object, like `o` in the tree: a sketch or Pad for editing, a spreadsheet in its tab. An object that cannot be opened is shown in the tree instead.
+- [ ] `Shift+Enter` shows the object in the tree, as Enter does today.
+- [ ] In the file and document searches, `Shift+Enter` shows the document in the tree if it is open.
+- [ ] If another sketch is open, Enter closes it, keeps its changes, and opens the object.
+- [ ] If a tool such as Pad is open, an option decides, in `init.py` and with `:set`. Either Enter cancels the tool, says so in the status bar and opens the object (default), or it only shows a message to finish the tool first.
+- [ ] Both keys work in insert and normal mode and can be changed in `init.py`. The search box shows them.
+- [ ] The formula searches (item 10) use the same two keys.
+- [ ] A GUI test covers a sketch, a spreadsheet and an object that cannot be opened, each also with a sketch and with a Pad open, and both values of the option.
+
 ## Known bugs
 
 None at the moment.
