@@ -20,6 +20,8 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
 - A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
+- Text fields in normal mode have the accent colour, with readable text in light and dark themes.
+- The tree's `/` and `?` search colours the matching letters.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
