@@ -29,7 +29,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `:w` `:q` `:wq` `:e` | save, close, both, open |
 | `:%s/old/new/` | rename objects, with live preview |
 
-`:h` lists everything. `\` is the leader key, as in vim. To use `Space` or `jj` instead, see [Config file](#config-file).
+`:h` lists everything. `\` is the leader key, as in vim. To use `Space` or `jj` instead, see [Your own keys](#your-own-keys).
 
 ## Install
 
