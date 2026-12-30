@@ -18,19 +18,51 @@ SPEC: "Tree and properties".
 - [ ] Enter that confirms a rename does not also collapse the item.
 - [ ] Enter in properties still edits.
 
-### 5. Check Catppuccin and other themes
+### 5. Paste next to the selected object
+`p` in the tree puts the copy at the bottom of the document. It lands in the right place only if a folder is selected.
+- [ ] With an object selected, the copy goes into the same folder or body, directly below that object if FreeCAD allows it.
+- [ ] With a folder selected, the copy still goes into that folder.
+- [ ] One `u` undoes the paste and the move together.
+- [ ] Cut and paste works the same way, and a GUI test covers each case.
+
+### 6. Border around selected spreadsheet cells
+The selection is a background colour today. Cells with an alias have a background too, and in some themes it is the same colour.
+- [ ] Selected cells get a border in the accent colour, and keep their own background.
+- [ ] A range from `v` or `V` gets one border around all of it.
+- [ ] The border follows scrolling and zooming.
+- [ ] A GUI test checks the pixels of a selected cell with an alias.
+
+### 7. Check Catppuccin and other themes
 Highlights were tested with the default theme and an imitation of a dark one, not the real Catppuccin.
 - [ ] Focus ring, task cursor and visual mode are readable in Catppuccin Mocha and Latte.
 - [ ] Text-field normal mode uses the accent colour instead of the fixed `NORMAL_STYLE`.
 - [ ] A GUI test checks the normal-mode colour.
 
-### 6. Show it in the README
+### 8. Show it in the README
 - [ ] A GIF of about 15 seconds: rename, panel movement, `\sf`, `:w`.
 
-### 7. Release
+### 9. Release
 - [ ] CI is green on `main`, and the CHANGELOG has a date.
 - [ ] The addon installs in a clean profile through a custom repository in the Addon Manager.
 - [ ] Tag `v0.1.0`.
+
+## 0.2.0
+
+### 10. Find references in a sketch
+`/` opens a small popup with a fuzzy search while a sketch or a similar tool is open. No FreeCAD 1.1.1 shortcut uses `/` in the workbenches we test.
+- [ ] Agree on what the list contains: geometry, constraints, external geometry, or all of them.
+- [ ] Agree on which other tools count as similar, for example choosing a face or an edge for Pad.
+- [ ] The current match is highlighted in the 3D view, Enter selects it, and Esc restores the selection from before.
+- [ ] The popup leaves the sketch open and most of the view visible.
+- [ ] All other letters still belong to FreeCAD, and the shortcut comparison passes.
+
+### 11. Key editor in the settings
+A page in FreeCAD's preferences that lists every key and can change it.
+- [ ] Decide where its changes are stored and which wins, the page or `init.py`. The addon must not rewrite the user's `init.py`.
+- [ ] It lists all actions with their keys, can be searched, and shows which keys come from `init.py`.
+- [ ] It records a new key by pressing it, and warns about conflicts with the addon and with FreeCAD.
+- [ ] A single key or all keys can be reset to the defaults.
+- [ ] Changes work without a restart.
 
 ## Known bugs
 
