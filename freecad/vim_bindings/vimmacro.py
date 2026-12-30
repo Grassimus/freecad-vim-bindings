@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Ten macro slots: Space m 1..0 runs, Space M 1..0 assigns."""
+"""Ten macro slots, by default on <leader>m and <leader>M."""
 
 import os
 import sys
@@ -7,9 +7,9 @@ import sys
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import vimpick, vimui
+from . import keys, vimpick, vimui
+from .keys import SLOTS
 
-SLOTS = "1234567890"
 ENDINGS = (".fcmacro", ".py")
 
 
@@ -22,10 +22,14 @@ def _get(slot):
 def _set(slot, kind, content):
     if kind:
         vimui.settings().SetString("Macro" + slot, kind + ":" + content)
-        vimui.message("Space m %s: %s" % (slot, title(slot)), 4000)
+        vimui.message("%s: %s" % (shown(slot), title(slot)), 4000)
     else:
         vimui.settings().RemString("Macro" + slot)
-        vimui.message("Space m %s is empty now" % slot, 4000)
+        vimui.message("%s is empty now" % shown(slot), 4000)
+
+
+def shown(slot):
+    return keys.active.keys_of("macro_run_" + slot) or "macro " + slot
 
 
 def title(slot):
@@ -104,11 +108,11 @@ def run(slot):
 
 def assign(slot):
     """Pick a macro file or a FreeCAD command for this slot."""
-    picker = vimpick.Picker("Assign Space m " + slot, lambda v: _set(slot, *v))
+    picker = vimpick.Picker("Assign " + shown(slot), lambda v: _set(slot, *v))
     if _get(slot)[0]:
         picker.rows.append(("Clear this slot", "now: " + title(slot), ("", "")))
     picker.rows += [(shown, "macro", ("file", path)) for shown, path in macro_files()]
-    picker.rows += [(text, keys, ("cmd", name)) for text, keys, name in vimpick.command_rows()]
+    picker.rows += [(text, about, ("cmd", name)) for text, about, name in vimpick.command_rows()]
     picker.refresh()
     picker.show()
     picker.prompt.setFocus()

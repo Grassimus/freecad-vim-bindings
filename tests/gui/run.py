@@ -6,7 +6,14 @@ On Windows the tests open a real FreeCAD window. Leave mouse and keyboard alone.
 
 run.py             behaviour tests, then the shortcut comparison
 run.py -k tree     only the behaviour tests whose name contains "tree"
+run.py --part 1/2  only the first half of the behaviour tests
+run.py --shortcuts only the shortcut comparison
+run.py --config F  with F as the user's config file
 run.py --show      use your own display instead of a virtual one
+
+The parts do not depend on each other. To save time, run "--part 1/2" and
+"--part 2/2" at the same time, then "--shortcuts". More than two FreeCADs at
+once can upset the timing of the tests.
 """
 
 import argparse
@@ -16,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +35,9 @@ TAKEN = {"Space"}
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-k", default="")
+parser.add_argument("--part", default="")
+parser.add_argument("--config", type=Path)
+parser.add_argument("--shortcuts", action="store_true")
 parser.add_argument("--show", action="store_true")
 args = parser.parse_args()
 args.show = args.show or WINDOWS
@@ -40,8 +51,10 @@ def start(script, addon=True):
         env |= {
             "HOME": home,
             "FREECAD_USER_HOME": home,
+            "LOCALAPPDATA": home,  # the config file of the addon is below it
             "RESULT": str(result),
             "ONLY": args.k,
+            "PART": args.part,
             "PYTHONDONTWRITEBYTECODE": "1",
         }
         mod = mod_folder(env)
@@ -51,6 +64,10 @@ def start(script, addon=True):
         if addon:
             mod.mkdir(parents=True, exist_ok=True)
             make_link(link, ROOT)
+        if addon and args.config:
+            config = Path(home, "" if WINDOWS else ".config", "freecad-vim", "init.py")
+            config.parent.mkdir(parents=True)
+            shutil.copy(args.config, config)
         command = [program(GUI, "FREECAD"), str(ROOT / "tests/gui" / script)]
         if not args.show:
             if not shutil.which("xvfb-run"):
@@ -72,14 +89,15 @@ def start(script, addon=True):
 
 
 failed = 0
-for name, problem in start("behaviour.py").items():
+for name, problem in ({} if args.shortcuts else start("behaviour.py")).items():
     print("FAIL" if problem else "ok  ", name)
     if problem:
         failed += 1
         print("     " + problem.strip().replace("\n", "\n     "))
 
-if not args.k:
-    before, after = start("shortcuts.py", addon=False), start("shortcuts.py")
+if not args.k and not args.part:
+    with ThreadPoolExecutor() as pool:
+        before, after = pool.map(lambda addon: start("shortcuts.py", addon), (False, True))
     for workbench, shortcuts in before.items():
         fired = sum(bool(v) for v in shortcuts.values())
         lost = {

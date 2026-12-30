@@ -5,7 +5,7 @@ import time
 
 from PySide import QtCore, QtGui
 
-from . import vimline, vimui
+from . import keys, vimui
 
 Qt = QtCore.Qt
 CONTROLS = (
@@ -16,7 +16,6 @@ CONTROLS = (
     QtGui.QAbstractItemView,
     QtGui.QSlider,
 )
-KEYS = {"j", "k", "h", "l", "g", "G", "enter", "?"}
 
 
 def panel_of(w):
@@ -53,10 +52,9 @@ class TaskKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
         self.nav = nav
-        self.pending = ""
         self.cursor = None  # highlighted control
         self.entered = None  # (field, old text) opened with Enter
-        self.last_j = 0.0
+        self.held, self.held_at = (), 0.0  # start of jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
     def cursor_spot(self):
@@ -100,32 +98,21 @@ class TaskKeys(QtCore.QObject):
             area.setFocus(Qt.ShortcutFocusReason)
         self.frame.update()
 
-    def wants(self, w, k):
-        if isinstance(w, QtGui.QAbstractItemView):  # a list opened with Enter
-            return k in ("j", "k", "esc")
-        return k in KEYS
-
     def key(self, w, k):
+        """Do what an action's code in keys.py stands for."""
         panel = panel_of(w)
-        pending, self.pending = self.pending, ""
-        if isinstance(w, QtGui.QAbstractItemView):
+        if isinstance(w, QtGui.QAbstractItemView):  # a list opened with Enter
             if k == "esc":
                 self.enter(panel)
             else:
                 self.arrow(w, k)
-            return
-        if k == "?":
-            QtCore.QTimer.singleShot(0, vimui.show_help)
             return
         everything = self.ordered(panel)
         if not everything:
             return
         if self.cursor not in everything:
             self.cursor = everything[0]
-        if k == "g":
-            if pending != "g":
-                self.pending = "g"
-                return
+        if k == "gg":
             self.cursor = everything[0]
         elif k == "G":
             self.cursor = everything[-1]
@@ -200,32 +187,58 @@ class TaskKeys(QtCore.QObject):
 
     # -- while a field has the focus --------------------------------------
     def field_key(self, w, k, press, ev):
-        if isinstance(w, QtGui.QComboBox):
-            return False
         panel = panel_of(w)
         if panel is None:
             return False
         opened = self.entered is not None and self.entered[0] is w and self.nav.explicit is panel
-        if opened and k in ("enter", "esc"):
+        if opened and k in ("<CR>", "<Esc>"):
             if press:
-                self.leave(w, panel, k == "esc")
+                self.leave(w, panel, k == "<Esc>")
             else:
                 ev.accept()
             return True
-        if k == "j" and isinstance(w, QtGui.QAbstractSpinBox):
-            # numbers contain no j, so jj can always leave the field
-            if press:
-                now = time.monotonic()
-                if now - self.last_j <= vimline.ESCAPE_TIMEOUT:
-                    self.last_j = 0.0
-                    self.cursor = w
-                    self.leave(w, panel, False)
-                else:
-                    self.last_j = now
-            else:
-                ev.accept()
-            return True
+        if isinstance(w, QtGui.QAbstractSpinBox):
+            return self.number_key(w, panel, k, press, ev)
         return False
+
+    def number_key(self, w, panel, k, press, ev):
+        """jj leaves a number field. Its letters are held back until then."""
+        wanted = keys.active.keys_for("i", "text", "text_normal")
+        now = time.monotonic()
+        held = self.held if now - self.held_at <= vimui.option("timeoutlen") / 1000 else ()
+        typed = held + (k,)
+        if not any(s[: len(typed)] == typed for s in wanted):
+            typed = (k,)
+        used = any(s[: len(typed)] == typed for s in wanted)
+        if not press:
+            if used:
+                ev.accept()
+            return used
+        if typed in wanted:
+            self.held = ()
+            self.cursor = w
+            self.leave(w, panel, False)
+            return True
+        if len(typed) == 1:
+            self.release(w)  # the letters before led nowhere
+        if used:
+            self.held, self.held_at = typed, now
+            if any(key != "j" for key in typed):
+                QtCore.QTimer.singleShot(
+                    vimui.option("timeoutlen"),
+                    lambda: self.release(w) if self.held == typed else None,
+                )
+        return used
+
+    def release(self, w):
+        """Type letters that were held back. No number or unit contains a j."""
+        text, self.held = "".join(k for k in self.held if len(k) == 1 and k != "j"), ()
+        try:
+            field = w.findChild(QtGui.QLineEdit)
+            if text and field is not None:
+                field.insert(text)
+        except RuntimeError:
+            pass  # closed in the meantime
 
     def leave(self, w, panel, restore):
         if restore and self.entered and self.entered[1] is not None:
