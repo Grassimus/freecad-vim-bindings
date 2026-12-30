@@ -32,7 +32,6 @@ None at the moment.
 
 - `j` and `k` in open dropdown lists.
 - Selecting tree items that are not next to each other. Agree on the keys first.
-- Test opening IGES, BREP, STL, 3MF, OBJ and DXF files from the file search.
 - `p` at the top level of a document still pastes at the bottom, because FreeCAD does not let Python change that order.
 - Test FreeCAD versions older than 1.1.1, if they are worth supporting, then lower `freecadmin`.
 - Test macOS. There, Qt swaps Ctrl and Cmd.

@@ -22,6 +22,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- The file search opens IGES files, and DXF files without a settings dialog.
 - After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet, also on a slow computer.
 - While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
 - `/` in the tree keeps the focus while you type.
