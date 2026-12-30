@@ -306,6 +306,33 @@ def test_tree_first_last_and_delete():
     equal(sorted(o.Name for o in doc.Objects), ["A", "B", "C"])
 
 
+def test_enter_expands_and_collapses_in_the_tree():
+    doc = document("A")
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    for name in ("One", "Two"):
+        group.addObject(doc.addObject("Part::Box", name))
+    doc.recompute()
+    wait(500)
+    toggle = key("tree_toggle")
+    tree = tree_at("Group")
+    item = tree.currentItem()
+    item.setExpanded(False)
+    for expanded in (True, False, True):
+        keys(toggle, 200)
+        equal((item.isExpanded(), current_item(), focus()), (expanded, "Group", "TreeWidget"))
+    keys(key("tree_rename") + "New\r", 300)
+    equal((group.Label, item.isExpanded(), focus()), ("New", True, "TreeWidget"))
+    keys(key("tree_down") + toggle, 400)  # nothing to expand, and nothing opens
+    equal((current_item(), selected(), focus()), ("One", ["One"], "TreeWidget"))
+    equal((Gui.ActiveDocument.getInEdit(), Gui.Control.activeDialog()), (None, False))
+    # in visual mode, with the start of the range inside the item that collapses
+    keys(key("tree_visual") + key("tree_up", "v") + key("tree_toggle", "v"), 200)
+    equal((item.isExpanded(), vimnav._filter.tree.view is tree), (False, True))
+    equal(selected(), ["Group"])
+    keys(key("tree_up", "v"), 200)
+    equal(selected(), ["A", "Group"])
+
+
 def test_tree_next_match():
     document("Lid", "Gear", "Gear2")
     tree_at("Lid")

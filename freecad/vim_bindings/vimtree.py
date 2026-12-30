@@ -184,6 +184,8 @@ class TreeKeys(QtCore.QObject):
         elif k == "r":
             self.stop()
             self.edit(view, index)
+        elif k == "enter":
+            self.toggle(view, index)
         elif k == "o":
             self.stop()
             view.setCurrentIndex(index)
@@ -195,6 +197,19 @@ class TreeKeys(QtCore.QObject):
             self.stop()  # leaves visual mode but keeps the selection
             # later, because a command may open a dialog
             QtCore.QTimer.singleShot(0, lambda: self.run(view, k))
+
+    def toggle(self, view, index):
+        """Expand or collapse the item; the cursor stays on it."""
+        if not view.model().hasChildren(index):
+            return
+        view.setExpanded(index, not view.isExpanded(index))
+        if view is self.view:
+            start = QtCore.QModelIndex(self.anchor)
+            while start.isValid() and start != index:
+                start = start.parent()
+            if start.isValid():  # the range began inside the item
+                self.anchor = QtCore.QPersistentModelIndex(index)
+            self.goto(view, index)
 
     def run(self, view, k):
         if k != "p":
