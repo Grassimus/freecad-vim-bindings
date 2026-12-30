@@ -10,10 +10,11 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Leader-key searches, the `:` command line and ten macro slots.
 - Vim's own keys as defaults: `Esc`, `\` as leader, `Ctrl+w` and `hjkl`, `cc`, `dd`, `yy`. FreeCAD keeps `Space`.
 - A config file for keys and options, with `:config` and `:source`.
+- `Ctrl+q` leaves a sketch or cancels a tool, on Windows. `fc.leave_editing` maps it elsewhere.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
-- After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet.
+- After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet, also on a slow computer.
 - While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
 - `/` in the tree keeps the focus while you type.
 - `dd`, `x`, `s` and `cc` in spreadsheets empty or replace the cell, which keeps its alias and format.

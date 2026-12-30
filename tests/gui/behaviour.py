@@ -535,6 +535,103 @@ def close_tool(button):
     wait(600)
 
 
+def test_config_leave_a_sketch_or_tool():
+    # a default only on Windows, so map it here
+    use_config(
+        'for mode, panel in (("nv", None), ("nv", "view"), ("niv", "text")):\n'
+        "    vim.keymap.set(list(mode), '<C-q>', fc.leave_editing, panel=panel)"
+    )
+    doc = pad_document()
+    Gui.activateWorkbench("PartDesignWorkbench")
+
+    def pocket():
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection("T", "S")
+        Gui.runCommand("PartDesign_Pocket")
+
+    def new_length():
+        tree_at("Pad")  # setEdit() alone records nothing that Cancel could undo
+        keys(key("tree_open"), 900)
+        keys("^a7", 60)
+        equal(app.focusWidget().text(), "7")
+
+    def assembly():
+        Gui.activateWorkbench("AssemblyWorkbench")
+        Gui.runCommand("Assembly_CreateAssembly")
+
+    def draft():
+        Gui.activateWorkbench("DraftWorkbench")
+        Gui.runCommand("Draft_Line")
+
+    for name, start, where in (
+        ("sketch", lambda: Gui.ActiveDocument.setEdit("S"), "view"),
+        ("sketch", lambda: Gui.ActiveDocument.setEdit("S"), "tree"),
+        ("sketch", lambda: Gui.ActiveDocument.setEdit("S"), "tasks"),
+        ("Pad", new_length, "where it is"),
+        ("Pad", new_length, "properties"),
+        ("new Pocket", pocket, "where it is"),
+        ("Draft line", draft, "where it is"),
+        ("assembly", assembly, "view"),
+    ):
+        tree, count = tree_at("Other"), len(doc.Objects)
+        QtTest.keyClick(tree, QtCore.Qt.Key_Shift)  # the user is here
+        start()
+        wait(900)
+        equal((name, vimnav.tool_open()), (name, True))
+        if name == "sketch":
+            doc.S.addGeometry(Part.Point(App.Vector(count, 1, 0)), False)
+            points = len(doc.S.Geometry)
+        if where == "view":
+            view_3d().setFocus()
+        elif where in ("tree", "properties"):
+            tree.setFocus()
+            if where == "properties":
+                keys("^j", 60)
+        elif where == "tasks":
+            view_3d().setFocus()
+            keys("^h", 60)
+            panel = next(p for p in vimnav._panels() if p[0] == "Tasks")
+            vimnav._filter.tasks.enter(panel[1])
+        wait(100)
+        keys("^q", 60)
+        wait(700)
+        at = (name, where)
+        equal((at, vimnav.tool_open(), dialog()), (at, False, None))
+        equal((at, "T" in App.listDocuments(), doc.Pad.Length.Value), (at, True, 10))
+        if name == "sketch":  # keeps its changes
+            equal((at, len(doc.S.Geometry)), (at, points))
+        elif name != "assembly":  # a cancelled tool leaves nothing behind
+            equal((at, len(doc.Objects)), (at, count))
+        if where != "properties":
+            equal((at, focus()), (at, "TreeWidget"))
+            equal((at, vimnav._filter.acted is tree), (at, True))
+    # nothing is open: nothing happens
+    for w in (view_3d(), tree_at("Other")):
+        w.setFocus()
+        keys("^q", 300)
+        equal(("T" in App.listDocuments(), dialog(), main.isVisible()), (True, None, True))
+
+
+def test_focus_returns_if_it_moves_right_after_a_tool_closes():
+    pad_document()
+    tree = tree_at("Pad")
+    keys(key("tree_open"), 900)
+    vimnav.leave_editing()
+    view_3d().setFocus()  # FreeCAD does this, sooner or later
+    wait(700)
+    equal((vimnav.tool_open(), app.focusWidget() is tree), (False, True))
+
+
+def test_leave_keeps_a_spreadsheet_open():
+    sheet_cells(A1="1")
+    vimnav.leave_editing()
+    wait(300)
+    equal(
+        vimnav._filter.view_state()[0].widget().metaObject().className(),
+        "SpreadsheetGui::SheetView",
+    )
+
+
 def test_focus_returns_after_a_tool():
     pad_document()
     for label, typed, leave in (
