@@ -263,7 +263,7 @@ class Picker(QtGui.QDialog):
 
     def set_normal(self, normal):
         self.normal = normal
-        self.prompt.setStyleSheet(vimline.NORMAL_STYLE if normal else "")
+        self.prompt.setStyleSheet(vimline.normal_style() if normal else "")
         vimui.show_mode("NORMAL" if normal else "INSERT")
 
     def move(self, step):

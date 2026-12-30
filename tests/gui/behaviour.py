@@ -17,7 +17,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimpick, vimsheet, vimui  # noqa: E402
+from freecad.vim_bindings import (  # noqa: E402
+    table,
+    vimcmd,
+    vimconfig,
+    vimmacro,
+    vimnav,
+    vimpick,
+    vimsheet,
+    vimui,
+)
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
@@ -631,6 +640,58 @@ def test_picker_colours_the_matching_letters():
             picker.close()
             app.setStyleSheet(old)
             wait(100)
+
+
+def back_and_contrast(w, rect):
+    """The background colour of a part of a widget, and the contrast of the text on it."""
+    start = w.mapTo(main, rect.topLeft())
+    image = main.grab(QtCore.QRect(start, rect.size())).toImage()
+    pixels = [
+        image.pixelColor(x, y).getRgb()[:3]
+        for x in range(image.width())
+        for y in range(image.height())
+    ]
+    back = max(set(pixels), key=pixels.count)
+    share = [tuple(c / 255 for c in rgb) for rgb in set(pixels) | {back}]
+    most = max(table.contrast(rgb, [c / 255 for c in back]) for rgb in share)
+    return QtGui.QColor(*back).name(), most
+
+
+def test_markers_are_readable_in_light_and_dark_themes():
+    old, accent = app.styleSheet(), vimui.settings().GetString("Accent")
+    doc = document("HHH", "HHHH")
+    try:
+        for base, text, colour in (
+            ("#1e1e2e", "#cdd6f4", "#cba6f7"),  # Catppuccin Mocha
+            ("#eff1f5", "#4c4f69", "#8839ef"),  # Catppuccin Latte
+        ):
+            app.setStyleSheet(
+                "QWidget {background-color: %s; color: %s} QTreeView::item:selected,"
+                " QLineEdit {background: %s; color: %s; selection-background-color: %s}"
+                % (base, text, colour, base, colour)
+            )
+            vimcmd.execute("set accent=" + colour)
+            tree = tree_at("HHH")
+            keys("vj", 200)  # the cursor lies over the text of the item
+            rect = tree.visualItemRect(tree.currentItem()).adjusted(48, 3, -4, -3)
+            contrast = back_and_contrast(tree.viewport(), rect)[1]
+            equal((colour, contrast, contrast >= 4), (colour, contrast, True))
+            keys("\x1b", 60)
+            keys(key("tree_rename") + key("text_normal", "i", "text"), 100)
+            field = app.focusWidget()
+            inside = field.rect().adjusted(4, 4, -4, -4)
+            back, contrast = back_and_contrast(field, inside)
+            equal((back, contrast, contrast >= 4.5), (colour, contrast, True))
+            keys("v0", 100)  # the selection must stand out from the field
+            inside.setWidth(field.fontMetrics().horizontalAdvance("HHHH") - 4)
+            back, contrast = back_and_contrast(field, inside)
+            equal((back != colour, contrast >= 4.5), (True, True))
+            keys("\x1b\x1b", 100)
+            equal((focus(), doc.HHHH.Label), ("TreeWidget", "HHHH"))
+    finally:
+        app.setStyleSheet(old)
+        vimui.set_option("accent", accent)
+        wait(100)
 
 
 def test_picker_keys():

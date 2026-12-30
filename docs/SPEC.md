@@ -53,7 +53,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 ### Text fields
 
-- Fields open in insert mode. Esc switches to normal mode, and the field changes colour. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
+- Fields open in insert mode. Esc switches to normal mode, and the field gets the accent colour, with black or white text, whichever is easier to read. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
 - Enter confirms from every mode.
 - With another key for normal mode, such as `jj`, `vim.keymap.delete("i", "<Esc>", panel="text")` makes Esc cancel at once.
 - Normal mode: `h l w b e W B E 0 ^ $ f F t T ; ,`, counts, `i a I A`, `x s r ~ D C S p P u Ctrl+r`, and `v`.

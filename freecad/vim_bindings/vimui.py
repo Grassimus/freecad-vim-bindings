@@ -7,7 +7,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import keys
+from . import keys, table
 from .keymap import with_modifiers
 
 Qt = QtCore.Qt
@@ -219,6 +219,13 @@ def accent():
     return QtGui.QApplication.palette().highlight().color()
 
 
+def text_on(back):
+    """Black or white, whichever is easier to read on this colour."""
+    rgb = back.getRgbF()[:3]
+    light = table.contrast((1, 1, 1), rgb) > table.contrast((0, 0, 0), rgb)
+    return QtGui.QColor("white" if light else "black")
+
+
 class _Paint(QtGui.QWidget):
     """Paints itself, so that no theme's stylesheet can hide it."""
 
@@ -234,7 +241,7 @@ class _Paint(QtGui.QWidget):
         color = accent()
         if self.fill:
             soft = QtGui.QColor(color)
-            soft.setAlpha(60)
+            soft.setAlpha(30)  # more would hide the text below
             painter.fillRect(self.rect(), soft)
             painter.setPen(QtGui.QPen(color, 2))
             painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
