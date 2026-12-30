@@ -90,6 +90,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 | `<leader><leader>` | open documents, most recently used first |
 | `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
 | `<leader>sf`, `<leader>s.` | find files, recent files |
+| `<leader>se`, `<leader>sE` | constraints in the open or selected sketch, formulas in the document |
 | `<leader>sc` | FreeCAD commands |
 | `<leader>sd`, `<leader>q` | objects with errors |
 | `<leader>sk`, `<leader>sh`, `<leader>sr`, `<leader>ss` | keys, help, resume, all searches |
@@ -97,8 +98,13 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 
 - The possible next keys appear at once. An unknown key cancels.
 - Matching is fuzzy with smartcase.
+- Results are a table without lines: name first, details dimmer. Files show name and folder; objects show name, type and, if several documents are searched, the document. The search matches the folder of a file, too.
+- The column widths depend on all rows, so they stay while you type. Long text is shortened in the middle, the name last.
+- The matched letters have the complementary colour of the accent colour, made lighter or darker where it would be hard to read.
 - Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
 - If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
+- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, and constraints and cells that have only a name.
+- Enter on a constraint selects it and makes it visible in the 3D view. A sketch that is open stays open. Enter on a cell opens its spreadsheet there.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
 
 ### Command line

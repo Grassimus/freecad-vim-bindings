@@ -10,6 +10,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
+import Sketcher
 from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
@@ -728,6 +729,128 @@ def test_search_opens_an_object_without_the_tree():
         wait(200)
 
 
+def formula_document():
+    """Constraints: 1 geometric, 2 named with a formula, 3 with a formula, 4 a number."""
+    doc = pad_document()
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    sheet.set("A1", "20")
+    sheet.setAlias("A1", "width")
+    sheet.set("C12", "=A1 / 4")
+    doc.recompute()
+    doc.S.addConstraint(
+        [
+            Sketcher.Constraint("Horizontal", 0),
+            Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10),
+            Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 10),
+            Sketcher.Constraint("DistanceX", 2, 2, 2, 1, 10),
+        ]
+    )
+    doc.S.renameConstraint(1, "side")
+    doc.S.setExpression("Constraints[2]", "Sheet.width / 2")
+    doc.Pad.setExpression("Length", "Sheet.width / 5")
+    doc.Other.setExpression("Placement.Base.z", "Sheet.width")
+    doc.recompute()
+    wait(300)
+    return doc
+
+
+def found_rows(action):
+    """The rows of a search, which is then left with Esc."""
+    keys(key(action), 100)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    rows = [(text, extra) for text, extra, _value in dialog().rows]
+    while dialog():
+        keys("\x1b", 60)
+    wait(300)
+    return rows
+
+
+def selected_parts():
+    return [(s.ObjectName, s.SubElementNames) for s in Gui.Selection.getSelectionEx()]
+
+
+def test_search_formulas_in_a_sketch():
+    doc = formula_document()
+    keys(key("formulas_sketch"), 200)
+    equal((dialog(), "select a sketch" in shown_error() + status()), (None, True))
+    rows = [
+        ("side\t\t", "10.00 mm"),
+        ("Constraint3\tSheet.width / 2\t", "10.00 mm"),
+        ("Constraint4\t\t", "10.00 mm"),
+    ]
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    view_3d().setFocus()
+    Gui.Selection.addSelection("T", "S", "Edge2")
+    wait(300)  # the focus follows late
+    equal(found_rows("formulas_sketch"), rows)
+    equal((focus(), selected_parts()), ("View3DInventorViewer", [("S", ("Edge2",))]))
+    view = Gui.ActiveDocument.ActiveView
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    size = view.getSize()
+    equal(corner[0] < size[0] and corner[1] < size[1], False)  # out of view at first
+    constraints = main.findChild(QtGui.QListWidget, "listWidgetConstraints")
+    for query, name, row in (("width / 2", "Constraint3", 2), ("side", "Constraint2", 1)):
+        search("formulas_sketch", query)
+        equal((edited(), selected_parts()), ("S", [("S", (name,))]))
+        equal([constraints.row(i) for i in constraints.selectedItems()], [row])
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    equal(0 <= corner[0] < size[0] and 0 <= corner[1] < size[1], True)
+    # a constraint in the other virtual space: the view switches, the document stays
+    doc.S.setVirtualSpace(2, True)
+    wait(200)
+    search("formulas_sketch", "width / 2")
+    equal(
+        (selected_parts(), doc.S.Constraints[2].InVirtualSpace), ([("S", ("Constraint3",))], True)
+    )
+    equal(constraints.item(2).checkState(), QtCore.Qt.Checked)
+    search("formulas", "side")  # the other search stays in the sketch, too
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+    Gui.ActiveDocument.resetEdit()
+    wait(600)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.S)
+    equal(found_rows("formulas_sketch"), rows)
+    equal(selected(), ["S"])
+    search("formulas_sketch", "side")
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+
+
+def test_search_formulas_in_the_document():
+    doc = formula_document()
+    view_3d().setFocus()
+    equal(
+        sorted(found_rows("formulas")),
+        sorted(
+            [
+                ("Placement.Base.z\tSheet.width\tOther", "20"),
+                ("Length\tSheet.width / 5\tPad", "4.00 mm"),
+                ("Constraint3\tSheet.width / 2\tS", "10.00 mm"),
+                ("side\t\tS", "10.00 mm"),
+                ("A1 width\t\tSheet", "20"),
+                ("C12\tA1 / 4\tSheet", "5"),
+            ]
+        ),
+    )
+    equal((focus(), selected()), ("View3DInventorViewer", []))
+    search("formulas", "Pad Length", "\n")
+    equal((edited(), selected(), focus()), (None, ["Pad"], "TreeWidget"))
+    search("formulas", "Pad Length")
+    equal((edited(), Gui.Control.activeDialog()), ("Pad", True))
+    view_3d().setFocus()
+    search("formulas", "width / 2")  # cancels the Pad
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint3",))]))
+    points = len(doc.S.Geometry)
+    doc.S.addGeometry(Part.Point(App.Vector(1, 1, 0)), False)
+    for query, cell in (("A1 / 4", "C12"), ("Sheet A1 width", "A1")):
+        search("formulas", query)
+        equal((vimnav.tool_open(), current_cell()), (False, cell))
+    equal(len(doc.S.Geometry), points + 1)
+
+
 def test_search_reveals_a_document():
     document("A")
     App.newDocument("Second")
@@ -749,6 +872,75 @@ def test_picker_shows_its_keys():
     wait(100)
     equal("Shift+Enter" in dialog().info.text(), False)
     dialog().close()
+
+
+def column_starts(picker, row):
+    """Where the columns of a row start, from its pixels."""
+    results = picker.results
+    rect = results.visualItemRect(results.item(row))
+    image = results.viewport().grab(rect).toImage()
+    ratio = image.devicePixelRatio()
+    back, starts, empty = image.pixelColor(2, image.height() // 2), [], 99
+    for x in range(4, image.width() - 4):
+        if all(image.pixelColor(x, y) == back for y in range(4, image.height() - 4)):
+            empty += 1
+        else:
+            if empty > 14 * ratio:
+                starts.append(round(x / ratio))
+            empty = 0
+    return starts
+
+
+def has_colour(picker, row, colour):
+    results = picker.results
+    image = results.viewport().grab(results.visualItemRect(results.item(row))).toImage()
+    return any(
+        max(abs(a - b) for a, b in zip(image.pixelColor(x, y).getRgb(), colour.getRgb())) < 12
+        for x in range(image.width())
+        for y in range(image.height())
+    )
+
+
+def test_picker_columns_line_up():
+    document("H", "H_long_name_of_a_box", "Hq")
+    vimpick.pick_object_everywhere()
+    wait(200)
+    picker = dialog()
+    try:
+        starts = [column_starts(picker, row) for row in (1, 2)]
+        equal([len(s) for s in starts], [2, 2])
+        equal(abs(starts[0][1] - starts[1][1]) <= 1, True)
+        picker.prompt.setText("hq")
+        wait(100)
+        equal(picker.results.count(), 1)
+        equal(abs(column_starts(picker, 0)[1] - starts[0][1]) <= 1, True)
+    finally:
+        picker.close()
+
+
+def test_picker_colours_the_matching_letters():
+    document("HHH", "HHHH")
+    for sheet in ("", "QMainWindow QListView { background: #ffffff; color: #202020 }"):
+        old = app.styleSheet()
+        app.setStyleSheet(old + sheet)
+        vimpick.pick_object()
+        wait(200)
+        picker = dialog()
+        try:
+            if sheet:  # the text colours depend on it
+                equal(picker.table.back.name(), "#ffffff")
+            for query, found in (("", False), ("hh", True)):
+                picker.prompt.setText(query)
+                wait(100)
+                colours = picker.table.colours
+                equal({k[0] for k in colours}, {True, False})
+                for selected, *rest in list(colours):
+                    match = colours[(selected, *rest)][2]
+                    equal((query, has_colour(picker, 0 if selected else 1, match)), (query, found))
+        finally:
+            picker.close()
+            app.setStyleSheet(old)
+            wait(100)
 
 
 def test_picker_keys():
