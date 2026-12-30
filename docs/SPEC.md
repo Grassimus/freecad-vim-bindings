@@ -20,6 +20,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - FreeCAD's shortcuts behave as they do without the addon. This includes `Space`, which shows and hides objects.
 - The leader, Ctrl+w, Ctrl+hjkl, `:`, `ZZ` and `ZQ` work only where no FreeCAD shortcut uses them.
+- `Ctrl+q` leaves what is being edited and keeps the document open. A sketch keeps its changes; any other tool is cancelled. It works from every panel and from the tool's own fields. With nothing open it does nothing. It is a default only on Windows, because `Ctrl+Q` usually quits the program elsewhere; `fc.leave_editing` maps it.
 - If the config file makes `Space` the leader, it is taken from FreeCAD in every workbench, also while a sketch or tool is open.
 
 ### Moving between panels

@@ -3,6 +3,7 @@
 
 import time
 
+import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
 from . import keys, vimui
@@ -24,6 +25,16 @@ def panel_of(w):
         if w.metaObject().className() == "Gui::TaskView::TaskView":
             return w
         w = w.parentWidget()
+    return None
+
+
+def reject_button():
+    """Cancel or Close of the open tool. Every tool of FreeCAD has one of them."""
+    for box in Gui.getMainWindow().findChildren(QtGui.QDialogButtonBox):
+        if panel_of(box) is not None:
+            for button in box.buttons():
+                if box.buttonRole(button) == QtGui.QDialogButtonBox.RejectRole:
+                    return button if button.isEnabled() else None
     return None
 
 

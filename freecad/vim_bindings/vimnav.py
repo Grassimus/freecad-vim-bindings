@@ -31,10 +31,30 @@ from .keymap import OTHER, Mapping, Sequence, show
 Qt = QtCore.Qt
 KeyPress = QtCore.QEvent.KeyPress
 ShortcutOverride = QtCore.QEvent.ShortcutOverride
+
+
+def leave_editing():
+    """Close a sketch, which keeps its changes, or cancel the open tool."""
+    if not tool_open():
+        vimui.message("No sketch or tool is open")
+    elif not Gui.Control.activeDialog():  # e.g. an assembly
+        Gui.activeDocument().resetEdit()
+    else:
+        button = vimtasks.reject_button()
+        if button is None:
+            vimui.message("This tool cannot be cancelled: finish it first")
+        else:
+            # A field hands over its value when it loses the focus. That must
+            # happen before the tool is cancelled, or the value would stay.
+            button.setFocus(Qt.OtherFocusReason)
+            button.click()
+
+
 RUN = {  # what the actions without a code do
     "command_line": vimcmd.open_line,
     "save_close": vimcmd.close_saved,
     "discard_close": vimcmd.close_discard,
+    "leave_editing": leave_editing,
     "toggle_tree": lambda: _filter.toggle_tree(QtGui.QApplication.focusWidget()),
     "toggle_visibility": lambda: _filter.toggle_visibility(),
     "help": vimui.show_help,
@@ -164,9 +184,7 @@ class NavFilter(QtCore.QObject):
 
     def watch_tool(self):
         """Note where the user was when a sketch or tool opened."""
-        if not tool_open():
-            self.tool_from = None
-        elif self.tool_from is None:
+        if self.tool_from is None and tool_open():  # check_tool() clears it
             try:
                 self.tool_from = self.place_of(self.acted)
             except RuntimeError:
@@ -181,8 +199,18 @@ class NavFilter(QtCore.QObject):
         place, self.tool_from = self.tool_from, None
         if place is not None:
             self.go_back(place)
-            # FreeCAD moves the focus once more while it closes the panel
-            QtCore.QTimer.singleShot(100, lambda: tool_open() or self.go_back(place))
+            focus = QtGui.QApplication.focusWidget()
+            if focus is not None and focus in place[0]:
+                self.chosen(focus)  # the tool's own widgets are gone
+            acted = self.acted
+
+            def again():
+                if self.acted is acted and not tool_open():
+                    self.go_back(place)
+
+            # FreeCAD moves the focus again while it closes the panel and recomputes
+            for delay in (100, 250, 500):
+                QtCore.QTimer.singleShot(delay, again)
 
     def go_back(self, place):
         """Focus the place again, unless the user is in another panel by now."""
@@ -458,9 +486,10 @@ class NavFilter(QtCore.QObject):
         mode = {"normal": "n", "visual": "v"}.get(w.property("vim_mode"), "i")
         if len(key) > 1 and not self.inline_editor(w):
             mapping = keys.active.resolve(mode, "text", (key,))[0]
-            if mapping is not None and mapping.name.startswith("window_"):
+            name = mapping.name if mapping is not None else ""
+            if name.startswith("window_") or name == "leave_editing":
                 if press:
-                    self.move_focus(w, mapping.code)
+                    self.run(mapping)
                 else:
                     ev.accept()
                 return True

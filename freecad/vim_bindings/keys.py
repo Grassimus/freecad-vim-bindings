@@ -5,6 +5,8 @@ To change or add a key, edit DEFAULTS. :h, Space s k and the which-key box
 read it, too.
 """
 
+import os
+
 from .keymap import OTHER, Action, Keymap, Mapping, parse
 
 LISTS = ("tree", "properties")
@@ -16,6 +18,7 @@ _ACTIONS = [
     ("command_line", "command line; Tab completes", None, None),
     ("save_close", "save and close", None, None),
     ("discard_close", "close without saving", None, None),
+    ("leave_editing", "leave the sketch, or cancel the tool", None, None),
     ("toggle_tree", "jump to the selection in the tree, and back", None, None),
     (
         "toggle_visibility",
@@ -333,8 +336,14 @@ DEFAULTS = [
     ("cmdline_delete_word", "i", "<C-w>"),
     ("cmdline_clear", "i", "<C-u>"),
 ]
+if os.name == "nt":  # elsewhere, Ctrl+Q usually quits the program
+    DEFAULTS += [
+        ("leave_editing", "nv", "<C-q>"),
+        ("leave_editing", "niv", "<C-q>", ("text",)),
+    ]
 # modes in which the config file may use an action, besides those of DEFAULTS
 OTHER_MODES = {
+    "leave_editing": "niv",
     "toggle_tree": "nv",
     "toggle_visibility": "nv",
     "tree_delete": "nv",

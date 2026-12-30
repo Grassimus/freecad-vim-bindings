@@ -51,6 +51,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 - A key arrives twice: first as `ShortcutOverride`, then as `KeyPress`. Accept the override to keep FreeCAD's shortcut from firing, and act only on `KeyPress`.
 - Events bubble from child to parent. Ignore those where `w` is not the focus widget, or Enter in a rename field also hits the tree.
 - Whenever the main window is activated, e.g. after a dialog, Qt's document area takes the focus. FreeCAD also moves the focus before it opens a tool. `NavFilter.acted` is where the user last was, and `go_back` returns there. Windows may activate the window late, so `restore_focus` watches for half a second. Selecting an object in the tree also visits the 3D view and comes back, so `NavFilter.explicit` must be kept with `allow_keys`.
+- A number field hands over its value when it loses the focus. Focus the Cancel button before pressing it by code, or the value is written after the tool was cancelled.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
 - A rename starts with the whole name selected, so with `jj` mapped, the first `j` overwrites it. `InsertKeys.take_back` restores it.

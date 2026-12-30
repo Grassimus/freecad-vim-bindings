@@ -65,14 +65,25 @@ A page in FreeCAD's preferences that lists every key and can change it, for peop
 - [ ] A single key or all keys can be reset to the defaults.
 - [ ] Changes work without a restart.
 
-### 12. Leave a sketch or tool with one key
-Closes what is being edited, such as a sketch, a Pad or another tool, and keeps the document open. `ZZ` and `:q` close the whole document.
-- [ ] Agree on the key, for example `Ctrl+q`. On Linux it usually quits the whole program.
-- [ ] Agree on what it does in a tool such as Pad: OK, Cancel, or ask. A sketch keeps its changes.
-- [ ] It works from the 3D view, the tree, the properties and the task panel. In a text field it does not lose what was typed without asking.
-- [ ] The focus returns to where the sketch or tool was opened.
-- [ ] With nothing open, it does nothing. It never closes the document or FreeCAD.
-- [ ] A GUI test covers a sketch, a Pad and a tool of another workbench.
+### 13. Open or reveal from a search
+Enter opens files and documents, but in the object searches it only selects the object and shows it in the tree.
+- [ ] Enter opens the object, like `o` in the tree: a sketch or Pad for editing, a spreadsheet in its tab. An object that cannot be opened is shown in the tree instead.
+- [ ] `Shift+Enter` shows the object in the tree, as Enter does today.
+- [ ] In the file and document searches, `Shift+Enter` shows the document in the tree if it is open.
+- [ ] If another sketch is open, Enter closes it, keeps its changes, and opens the object.
+- [ ] If a tool such as Pad is open, an option decides, in `init.py` and with `:set`. Either Enter cancels the tool, says so in the status bar and opens the object (default), or it only shows a message to finish the tool first.
+- [ ] Both keys work in insert and normal mode and can be changed in `init.py`. The search box shows them.
+- [ ] The formula searches (item 10) use the same two keys.
+- [ ] A GUI test covers a sketch, a spreadsheet and an object that cannot be opened, each also with a sketch and with a Pad open, and both values of the option.
+
+### 14. Highlight the matching letters in searches
+Shows why a row was found: the letters that match the query stand out.
+- [ ] The matching letters of each row have the complementary colour of the accent colour, and follow the query while you type.
+- [ ] They are the letters that the fuzzy search really matched, also when they are not next to each other.
+- [ ] They stay readable on the selected row and in light and dark themes. If the contrast is too low, the colour is made lighter or darker.
+- [ ] It works in every search dialog, including the formula searches (item 10), and in the `/` search of the tree.
+- [ ] Long lists stay as fast as now.
+- [ ] A unit test checks which letters match, and a GUI test checks the pixels.
 
 ## Known bugs
 
