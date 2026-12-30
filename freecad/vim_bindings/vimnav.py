@@ -1,45 +1,61 @@
 # SPDX-License-Identifier: MIT
-"""Vim/yazi-style keys for FreeCAD's panels. Press ? in the tree for a list.
+"""Vim/yazi-style keys for FreeCAD's panels. keys.py lists them.
 
-3D view:       only Ctrl/Shift+hjkl, Space (leader) and . (show/hide).
+3D view:       FreeCAD's shortcuts come first, except for the leader key Space.
 While editing: (sketch, pad, ...) plain letters stay with FreeCAD, unless you
                moved into the panel with Ctrl/Shift+hjkl.
 """
+
+import traceback
 
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimcmd, vimline, vimmacro, vimpick, vimsheet, vimtasks, vimtree, vimui
+from . import (
+    config,
+    keymap,
+    keys,
+    vimcmd,
+    vimconfig,
+    vimline,
+    vimmacro,
+    vimpick,
+    vimsheet,
+    vimtasks,
+    vimtree,
+    vimui,
+)
+from .keymap import OTHER, Mapping, Sequence, show
 
 Qt = QtCore.Qt
 KeyPress = QtCore.QEvent.KeyPress
 ShortcutOverride = QtCore.QEvent.ShortcutOverride
-DIRECTIONS = {Qt.Key_H: "h", Qt.Key_J: "j", Qt.Key_K: "k", Qt.Key_L: "l"}
-LEADER = {  # <leader> is Space
-    "  ": ("documents", vimpick.pick_document),
-    " /": ("objects in this document", vimpick.pick_object),
-    " q": ("errors", vimpick.pick_error),
-    " sf": ("files", vimpick.pick_file),
-    " s.": ("recent files", vimpick.pick_recent),
-    " sb": ("documents", vimpick.pick_document),
-    " sg": ("objects in all documents", vimpick.pick_object_everywhere),
-    " s/": ("objects in all documents", vimpick.pick_object_everywhere),
-    " sw": ("objects named like the selection", vimpick.pick_same_name),
-    " sc": ("commands", vimpick.pick_command),
-    " sd": ("errors", vimpick.pick_error),
-    " sk": ("keys", vimpick.pick_keys),
-    " sh": ("help", vimui.show_help),
-    " sr": ("resume last search", vimpick.resume),
-    " ss": ("all searches", vimpick.pick_picker),
-    "ZZ": ("save and close", vimcmd.close_saved),
-    "ZQ": ("close without saving", vimcmd.close_discard),
+RUN = {  # what the actions without a code do
+    "command_line": vimcmd.open_line,
+    "save_close": vimcmd.close_saved,
+    "discard_close": vimcmd.close_discard,
+    "toggle_tree": lambda: _filter.toggle_tree(QtGui.QApplication.focusWidget()),
+    "toggle_visibility": lambda: _filter.toggle_visibility(),
+    "help": vimui.show_help,
+    "documents": vimpick.pick_document,
+    "objects": vimpick.pick_object,
+    "errors": vimpick.pick_error,
+    "find_files": vimpick.pick_file,
+    "recent_files": vimpick.pick_recent,
+    "objects_everywhere": vimpick.pick_object_everywhere,
+    "same_name": vimpick.pick_same_name,
+    "commands": vimpick.pick_command,
+    "keys": vimpick.pick_keys,
+    "resume": vimpick.resume,
+    "searches": vimpick.pick_picker,
 }
 for _slot in vimmacro.SLOTS:
-    LEADER[" m" + _slot] = (lambda n=_slot: vimmacro.title(n), lambda n=_slot: vimmacro.run(n))
-    LEADER[" M" + _slot] = (lambda n=_slot: vimmacro.title(n), lambda n=_slot: vimmacro.assign(n))
-GROUPS = {" s": "search ...", " m": "run macro ...", " M": "assign macro ..."}
-NAMED = {Qt.Key_Return: "enter", Qt.Key_Enter: "enter", Qt.Key_Escape: "esc"}
+    RUN["macro_run_" + _slot] = lambda n=_slot: vimmacro.run(n)
+    RUN["macro_assign_" + _slot] = lambda n=_slot: vimmacro.assign(n)
+for _name, _function in RUN.items():
+    keys.ACTIONS[_name].run = _function
+AT_ONCE = ("toggle_tree", "toggle_visibility")  # open no dialog
 
 
 def is_editing():
@@ -97,7 +113,7 @@ class NavFilter(QtCore.QObject):
         self.explicit = None  # panel entered with Ctrl/Shift+hjkl
         self.focused = None  # panel that gets the focus ring
         self.ring = vimui.CursorFrame(self.ring_spot, self, ring=True)
-        self.leader = ""  # leader keys typed so far, starting with a space
+        self.keys = Sequence(keys.active)  # keys typed so far, e.g. of <leader>sf
         self.tree = vimtree.TreeKeys(self)
         self.sheet = vimsheet.SheetKeys(self)
         self.tasks = vimtasks.TaskKeys(self)
@@ -116,7 +132,6 @@ class NavFilter(QtCore.QObject):
             except RuntimeError:
                 self.explicit = None
         self.cancel_leader()
-        self.tree.pending = self.sheet.pending = self.tasks.pending = ""
         self.sheet.count = ""
         self.show_mode()
         self.update_ring(new)
@@ -145,7 +160,7 @@ class NavFilter(QtCore.QObject):
         self.tree.frame.on_top()
 
     def ring_spot(self):
-        if self.focused is None or not vimui.settings().GetBool("FocusRing", True):
+        if self.focused is None or not vimui.option("ring"):
             return None
         return self.focused, self.focused.rect()
 
@@ -217,9 +232,9 @@ class NavFilter(QtCore.QObject):
 
     # -- leader key --------------------------------------------------------
     def cancel_leader(self):
-        if self.leader:
+        if self.keys.typed:
             vimui.hide_box()
-        self.leader = ""
+        self.keys.clear()
 
     def leader_starts(self, w, tree):
         if tree:
@@ -234,58 +249,15 @@ class NavFilter(QtCore.QObject):
             return p is None
         return True
 
-    def leader_key(self, w, key, press, ev, tree):
-        """Handle Space sequences; True if the key was used."""
-        if not self.leader:
-            if key == " " and ev.modifiers() & Qt.ShiftModifier:
-                return False  # e.g. Draft's Shift+Space
-            if key not in (" ", "Z", ":", "\\") or not self.leader_starts(w, tree):
-                return False
-            if not press:
-                if (
-                    key != " "
-                    and isinstance(w, QtGui.QGraphicsView)
-                    and vimsheet.table_of(w) is None
-                ):
-                    return False  # 3D view: FreeCAD's shortcuts come first
-                ev.accept()
-            elif ev.isAutoRepeat():
-                pass
-            elif key == ":":
-                QtCore.QTimer.singleShot(0, vimcmd.open_line)
-            elif key == "\\":
-                self.toggle_tree(w)
-            else:
-                self.set_leader(key)
-            return True
-        if not press:
-            ev.accept()
-            return True
-        typed = self.leader + key
-        self.cancel_leader()
-        if typed in LEADER:
-            QtCore.QTimer.singleShot(0, LEADER[typed][1])
-        elif any(full.startswith(typed) for full in LEADER):
-            self.set_leader(typed)
-        return True
-
-    def set_leader(self, typed):
-        self.leader = typed
-        rows, groups = [], set()
-        for keys, (about, _run) in LEADER.items():
-            if keys.startswith(typed):
-                following = keys[len(typed)]
-                if len(keys) > len(typed) + 1:
-                    if following not in groups:
-                        groups.add(following)
-                        rows.append((following, GROUPS[keys[: len(typed) + 1]]))
-                else:
-                    rows.append(
-                        (
-                            "Space" if following == " " else following,
-                            about() if callable(about) else about,
-                        )
-                    )
+    def show_next_keys(self, mode, panel):
+        rows = []
+        for key, found in keys.active.following(mode, panel, self.keys.typed):
+            if isinstance(found, Mapping):
+                about = found.desc or found.name
+                if found.name.startswith("macro_"):
+                    about = vimmacro.title(found.name[-1])
+                found = about
+            rows.append((show((key,)), found))
         vimui.which_key(rows)
 
     def toggle_tree(self, w):
@@ -295,6 +267,13 @@ class NavFilter(QtCore.QObject):
                 vimpick.focus_view(App.ActiveDocument.Name)
         else:
             vimpick.reveal_in_tree()
+
+    def toggle_visibility(self):
+        w = QtGui.QApplication.focusWidget()
+        if vimtree.is_tree(w) and self.plain_keys_allowed(w):
+            self.tree.key(w, ".")  # also ends visual mode
+        else:
+            Gui.runCommand("Std_ToggleVisibility")
 
     # -- keys -------------------------------------------------------------
     def eventFilter(self, w, ev):
@@ -306,77 +285,155 @@ class NavFilter(QtCore.QObject):
         focus = QtGui.QApplication.focusWidget()
         if w is not focus and not (focus is None and w is Gui.getMainWindow()):
             return False  # passed on by a child, e.g. Enter in a rename field
-        press = kind == KeyPress
-        mods = ev.modifiers() & ~Qt.KeypadModifier
-        ctrl, shift = mods == Qt.ControlModifier, mods == Qt.ShiftModifier
-        direction = DIRECTIONS.get(ev.key())
+        press, key = kind == KeyPress, vimui.key_name(ev)
         table = vimsheet.table_of(w)
         editor = vimsheet.editor_of(w) if table is not None else None
-        lists = vimtree.is_list(w) and self.plain_keys_allowed(w)
-        text = takes_text(w)
-
-        if ctrl and direction and editor is None and not self.inline_editor(w):
-            if press:
-                return self.move_focus(w, direction) or text or lists
-            if text or lists or table is not None:
-                ev.accept()
-                return True
-            return False  # 3D view: FreeCAD's shortcuts come first
-
         if editor is not None:  # typing in a spreadsheet cell
             if press:
                 vimline.watch(editor)
                 QtCore.QTimer.singleShot(50, self.show_mode)  # it may close
-            elif editor.property("vim_mode") in ("normal", "visual") and not ctrl:
+            elif editor.property("vim_mode") in ("normal", "visual") and not (
+                ev.modifiers() == Qt.ControlModifier
+            ):
                 ev.accept()
                 return True
             return False
-
-        if ctrl:
-            key = {Qt.Key_D: "ctrl-d", Qt.Key_U: "ctrl-u", Qt.Key_R: "ctrl-r"}.get(ev.key())
-        elif mods in (Qt.NoModifier, Qt.ShiftModifier) or (
-            ev.text() and ev.text().isprintable()
-        ):  # AltGr characters
-            key = NAMED.get(ev.key()) or (ev.text() if ev.text().isprintable() else "")
-        else:
-            key = None
         if not key:
             return False
+        if takes_text(w):
+            return self.text_key(w, key, press, ev)
+        used = self.panel_key(w, key, press, ev, table)
+        if used and not press:
+            ev.accept()
+        return used
 
-        if not text:
-            tree = lists and vimtree.is_tree(w)
-            if self.leader_key(w, key, press, ev, tree):
+    def text_key(self, w, key, press, ev):
+        """Only what vimline.py cannot do: leaving a field, and number fields."""
+        mode = {"normal": "n", "visual": "v"}.get(w.property("vim_mode"), "i")
+        if len(key) > 1 and not self.inline_editor(w):
+            mapping = keys.active.resolve(mode, "text", (key,))[0]
+            if mapping is not None and mapping.name.startswith("window_"):
+                if press:
+                    self.move_focus(w, mapping.code)
+                else:
+                    ev.accept()
                 return True
-        if text or isinstance(w, QtGui.QComboBox):
-            return self.tasks.field_key(w, key, press, ev)
-        if shift and direction:
-            if table is None and not lists and not press:
-                return False
-            if not press:
-                ev.accept()
-                return True
-            return self.move_focus(w, direction) or lists or table is not None
+        return self.tasks.field_key(w, key, press, ev)
 
+    def place(self, w, table):
+        """(mode, panel) that decide what a key means."""
         if table is not None:
-            handler, target = self.sheet, table
-        elif lists:
-            handler, target = self.tree, w
-        elif self.in_tasks(w) and self.explicit is not None:
-            handler, target = self.tasks, w
-        else:
-            handler = target = None
-        if handler is None or not handler.wants(target, key):
-            if handler is not None:
-                handler.pending = ""
-            if key == "." and press and table is None:
-                Gui.runCommand("Std_ToggleVisibility")
+            return "v" if self.sheet.anchor is not None else "n", "sheet"
+        if vimtree.is_list(w) and self.plain_keys_allowed(w):
+            if vimtree.is_tree(w):
+                return "v" if w is self.tree.view else "n", "tree"
+            return "n", "properties"
+        if isinstance(w, QtGui.QComboBox):
+            return "n", None
+        if self.in_tasks(w) and self.explicit is not None:
+            return "n", "list" if isinstance(w, QtGui.QAbstractItemView) else "tasks"
+        if isinstance(w, QtGui.QGraphicsView) or w is Gui.getMainWindow():
+            return "n", "view"
+        return "n", OTHER
+
+    def panel_key(self, w, key, press, ev, table):
+        """Handle a key outside text; True if it was used."""
+        mode, panel = self.place(w, table)
+        ours = panel in ("tree", "properties", "sheet")
+        begun = bool(self.keys.typed)
+        window = keys.active.resolve(mode, panel, (key,))[0]
+        if window is not None and window.name.startswith("window_"):
+            if panel is None and len(key) == 1:
+                return False  # letters choose an entry of a dropdown list
+            if len(key) > 1 or not begun:
+                if window.explicit and panel == "view":
+                    ours = True
+                if press:
+                    return self.move_focus(w, window.code) or ours
+                return ours  # 3D view: FreeCAD's shortcuts come first
+        if table is not None and not begun and key.isdigit() and (key != "0" or self.sheet.count):
+            if press:
+                self.sheet.count += key
+            return True
+        everywhere = begun or self.leader_starts(w, panel == "tree")
+        result = self.keys.peek(key, mode, panel, everywhere)
+        if not press:
+            if result is None:
+                return table is not None and self.sheet_swallows(key)
+            return begun or self.takes(w, key, mode, panel, result[0])
+        if result is None:
+            self.cancel_leader()
+            if table is not None and self.sheet_swallows(key):
+                self.sheet.count = ""
                 return True
             return False
-        if press:
-            handler.key(target, key)
-            self.show_mode()
+        mappings, typed, exact = result
+        shared = any(m.panels is None for m in mappings) or (
+            typed and keys.active.is_shared(mode, panel, typed)
+        )
+        if ev.isAutoRepeat() and not begun and shared:
+            return True  # a held leader key does not start over and over
+        self.cancel_leader()
+        self.keys.typed, self.keys.exact = typed, exact
+        for mapping in mappings:
+            self.run(mapping)
+        if typed:
+            if keys.active.is_shared(mode, panel, typed):
+                self.show_next_keys(mode, panel)
+            vimui.after_timeout(self.keys, self.run)
+        return True
+
+    def sheet_swallows(self, key):
+        """Letters without a meaning must not start typing into a cell."""
+        if key == "<Esc>":
+            return bool(self.keys.typed or self.sheet.count)
+        return len(key) == 1 and key != "="  # = starts a formula straight away
+
+    def takes(self, w, key, mode, panel, mappings):
+        """May the first key of a mapping keep FreeCAD's shortcut from firing?"""
+        if panel in ("tree", "properties", "sheet", "tasks", "list"):
+            return True
+        found = mappings or keys.active.starting(mode, panel, (key,))
+        if panel == "view" and any(m.explicit for m in found):
+            return True  # the user mapped it for panel="view"
+        if key == " " and keys.active.leader[0] == " ":
+            return True
+        if isinstance(w, QtGui.QGraphicsView):
+            return False  # 3D view: FreeCAD's shortcuts come first
+        return any(m.panels is None and not (m.user and is_editing()) for m in found)
+
+    def run(self, mapping):
+        """Do what a mapping says, in the panel that has the focus."""
+        action, code = mapping.action, mapping.code
+        if mapping.name.startswith("window_"):
+            w = QtGui.QApplication.focusWidget()
+            if w is not None:
+                self.move_focus(w, code)
+        elif code is None:
+            if mapping.name in AT_ONCE:
+                action.run()
+            else:  # later, because it may open a dialog
+                function = action.run if mapping.name else lambda: guarded(action)
+                QtCore.QTimer.singleShot(0, function)
         else:
-            ev.accept()
+            self.panel_code(code, mapping.panels or ())
+        self.show_mode()
+
+    def panel_code(self, code, panels):
+        """Give an action's code to the module of the focused panel."""
+        w = QtGui.QApplication.focusWidget()
+        if w is None:
+            return False
+        table = vimsheet.table_of(w)
+        panel = self.place(w, table)[1]
+        if panel not in panels:
+            return False
+        if table is not None:
+            self.sheet.key(table, code)
+        elif panel in ("tree", "properties"):
+            self.tree.key(w, code)
+        else:
+            self.tasks.key(w, code)
         return True
 
     @staticmethod
@@ -386,6 +443,29 @@ class NavFilter(QtCore.QObject):
         return takes_text(w) and isinstance(view, QtGui.QAbstractItemView)
 
 
+def guarded(function):
+    """Run a user's function; an error names the file and line."""
+    try:
+        function()
+    except Exception as error:
+        App.Console.PrintError(traceback.format_exc())
+        vimui.error(config.describe(error, vimconfig.PATH))
+
+
+def run(mapping):
+    if _filter is not None:
+        _filter.run(mapping)
+
+
+def perform(action):
+    """An action called like a function, e.g. in the user's own function."""
+    if action.code is None or action.name.startswith("window_"):
+        run(Mapping("n", (), action, action.desc, action.panels))
+    elif not _filter.panel_code(action.code, action.panels):
+        raise RuntimeError("fc.%s only works in: %s" % (action.name, ", ".join(action.panels)))
+
+
+keymap.perform = perform
 _filter = None
 
 

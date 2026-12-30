@@ -9,6 +9,9 @@ ruff check . && ruff format --check .   # lint
 pytest                                  # pure logic, no FreeCAD needed, < 1 s
 python3 tests/gui/run.py                # real FreeCAD in a throwaway profile, ~1 min
 python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name
+python3 tests/gui/run.py --part 1/2     # half of them; run 2/2 at the same time
+python3 tests/gui/run.py --shortcuts    # only the shortcut comparison
+python3 tests/gui/run.py --config F     # with F as the user's config file
 python3 scripts/dev_install.py          # link this repo into FreeCAD's Mod folder
 ```
 
@@ -16,7 +19,7 @@ If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. O
 
 ## Rules that must not break
 
-1. **FreeCAD's shortcuts win in the 3D view.** `Space` is the only key taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The one planned exception is a key that the user maps for `panel="view"` in their own config file.
+1. **FreeCAD's shortcuts win in the 3D view.** `Space` is the only key taken from FreeCAD there. The shortcut comparison in `tests/gui/run.py` enforces this. Never add to its `TAKEN` set without the user's agreement. The one exception is a key that the user maps for `panel="view"` in their own config file.
 2. **While a sketch or tool is being edited, plain letters belong to FreeCAD**, unless the user moved into a panel with Ctrl/Shift+hjkl (`NavFilter.explicit`).
 3. **Enter confirms and Esc cancels a text field from every mode.**
 4. **Unsaved work is never lost silently.** Only commands with `!` and `ZQ` discard changes without asking.
@@ -29,16 +32,19 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 | File | Job |
 |---|---|
 | `init_gui.py` | startup |
+| `keys.py` | every action and built-in key; `:h` and the which-key box read it |
+| `keymap.py` | key notation, mappings and their lookup |
+| `config.py`, `vimconfig.py` | read the user's `init.py`; apply it, `:config`, `:source` |
 | `vimnav.py` | main event filter, panel focus, leader keys; passes keys to the modules below |
 | `vimline.py` | insert, normal and visual mode in single-line text fields |
 | `vimtree.py`, `vimtasks.py`, `vimsheet.py` | model tree and properties, task panel, spreadsheets |
 | `vimcmd.py` | the `:` line; the `COMMANDS` table defines every command |
 | `vimpick.py` | search dialogs: files, documents, objects, commands |
 | `vimmacro.py` | the ten macro slots |
-| `vimui.py` | settings, colours, focus ring, message boxes, and `KEYS`, the help text |
-| `engine.py`, `fuzzy.py` | pure logic: no Qt or FreeCAD imports |
+| `vimui.py` | settings, colours, focus ring, message boxes and the help window |
+| `engine.py`, `fuzzy.py` | vim motions, fuzzy search |
 
-Logic that needs no widget goes into a pure module with a unit test.
+`keys.py`, `keymap.py`, `config.py`, `engine.py` and `fuzzy.py` are pure logic: no Qt or FreeCAD imports. Logic that needs no widget goes into a pure module with a unit test.
 
 ## Qt and FreeCAD traps
 
@@ -46,7 +52,7 @@ Logic that needs no widget goes into a pure module with a unit test.
 - Events bubble from child to parent. Ignore those where `w` is not the focus widget, or Enter in a rename field also hits the tree.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
-- A rename starts with the whole name selected, so the first `j` of `jj` overwrites it. `double_escape` restores it.
+- A rename starts with the whole name selected, so the first `j` of `jj` overwrites it. `InsertKeys.take_back` restores it.
 - Import Qt from `PySide`, FreeCAD's shim. Only tests may import `PySide6`.
 - Settings live under `User parameter:Plugins/VimBindings`. Do not rename it, or users lose their macro slots.
 - Match letters by `ev.text()`, not by physical key. Every key must also work on keyboard layouts where `[`, `]`, `{`, `}`, `\` and `@` need AltGr and `^` and `~` are dead keys.
@@ -57,7 +63,7 @@ Logic that needs no widget goes into a pure module with a unit test.
 2. For a new feature, post a short plan first: the keys, conflicts with existing keys, and the tests. Wait for approval.
 3. For a bug, write a test that fails before you fix it.
 4. Make the smallest change that works. No drive-by refactoring and no new dependencies. Use only what FreeCAD ships.
-5. When a key or command changes, update `KEYS` in `vimui.py`, `docs/SPEC.md`, the README if it lists the key, and `CHANGELOG.md`.
+5. When a key or command changes, update `DEFAULTS` in `keys.py`, `docs/SPEC.md`, the README if it lists the key, and `CHANGELOG.md`.
 6. Run all three checks before you say it is done, and report their real output. If one could not run, say so.
 7. List what the user should try by hand. Do not push, merge, tag or release unless asked.
 

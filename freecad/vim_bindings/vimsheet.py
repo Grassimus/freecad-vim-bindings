@@ -4,7 +4,7 @@
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimline, vimui
+from . import vimline
 from .vimtree import send_key
 
 Qt = QtCore.Qt
@@ -68,7 +68,6 @@ def focus_cells(container):
 class SheetKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
-        self.pending = ""
         self.anchor = None  # (row, column) where visual mode started
         self.lines = False
         self.count = ""
@@ -78,11 +77,6 @@ class SheetKeys(QtCore.QObject):
         if editor is not None:
             return (editor.property("vim_mode") or "insert").upper()
         return "VISUAL" if self.anchor else "NORMAL"
-
-    def wants(self, _table, k):
-        if k == "esc":
-            return self.anchor is not None or bool(self.pending or self.count)
-        return k != "="  # typing = starts a formula straight away
 
     def used(self):
         """Rows and columns of all filled cells."""
@@ -120,12 +114,9 @@ class SheetKeys(QtCore.QObject):
         table.scrollTo(index)
 
     def key(self, table, k):
-        if k.isdigit() and (k != "0" or self.count):
-            self.count += k
-            return
-        count, self.count = self.count, self.count if k == "g" and not self.pending else ""
+        """Do what an action's code in keys.py stands for."""
+        count, self.count = self.count, ""
         times = min(int(count or 1), 10000)
-        pending, self.pending = self.pending, ""
         index = table.currentIndex()
         if not index.isValid():
             index = table.model().index(0, 0)
@@ -148,11 +139,8 @@ class SheetKeys(QtCore.QObject):
             self.goto(table, row, max([c for r, c in self.used() if r == row] + [0]))
         elif k == "G":
             self.goto(table, times - 1 if count else max([r for r, _ in self.used()] + [0]), column)
-        elif k == "g":
-            if pending == "g":
-                self.goto(table, times - 1 if count else 0, column)
-            else:
-                self.pending = "g"
+        elif k == "gg":
+            self.goto(table, times - 1 if count else 0, column)
         elif k in "vV":
             if visual and self.lines == (k == "V"):
                 self.end_visual(table)
@@ -160,29 +148,25 @@ class SheetKeys(QtCore.QObject):
                 self.anchor = self.anchor or (row, column)
                 self.lines = k == "V"
                 self.goto(table, row, column)
-        elif k in ("i", "a", "r", "enter"):
+        elif k == "i":
             self.end_visual(table)
             self.edit(table)
-        elif k in "dyc" and not visual and pending != k:
-            self.pending = k
         elif k == "y":
             self.command(table, "Std_Copy")
-        elif k in "dx":
+        elif k == "x":
             self.command(table, "Std_Cut")
-        elif k in "cs":
+        elif k == "s":
             if not visual:
                 self.select_current(table)
             send_key(table, Qt.Key_Delete)
             self.end_visual(table)
             self.edit(table)
-        elif k in "pP":
+        elif k == "p":
             self.command(table, "Std_Paste")
         elif k == "u":
             self.command(table, "Std_Undo")
         elif k == "ctrl-r":
             self.command(table, "Std_Redo")
-        elif k == "?":
-            QtCore.QTimer.singleShot(0, vimui.show_help)
 
     def end_visual(self, table):
         if self.anchor is not None:

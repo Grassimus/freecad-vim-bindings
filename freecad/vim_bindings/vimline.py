@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: MIT
 """Small vim emulation for FreeCAD's single-line text fields (e.g. tree rename).
 
-Fields start in INSERT; jj -> NORMAL. Enter and Esc are never intercepted, so
-from either mode Enter confirms and Esc cancels, back to the tree.
+Fields start in INSERT; jj -> NORMAL. Enter and Esc are left alone, so from
+either mode Enter confirms and Esc cancels, back to the tree.
 """
 
 import time
 
 from PySide import QtCore, QtGui  # FreeCAD's shim: works for Qt5 and Qt6
 
+from . import keys, vimui
 from .engine import COMMAND, motion, text_object
+from .keymap import Sequence
 
-Qt = QtCore.Qt
-START_MODE = "insert"  # or "normal"
-ESCAPE_KEY = "j"  # typed twice quickly: INSERT -> NORMAL
-ESCAPE_TIMEOUT = 0.3  # seconds between the two presses (like nvim's timeoutlen)
 NORMAL_STYLE = "background-color: #3b4a6b; color: white;"
-MODIFIER_KEYS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr)
-PASS_KEYS = (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Tab, Qt.Key_Backtab)
 
 
 class VimFilter(QtCore.QObject):
@@ -27,12 +23,12 @@ class VimFilter(QtCore.QObject):
         if new.property("vim_mode") is None:
             new.setProperty("vim_style", new.styleSheet())
             new.installEventFilter(self)
-        self.set_mode(new, START_MODE)
+        sequence.clear()
+        self.set_mode(new, vimui.option("startmode"))
 
     def set_mode(self, w, mode):
         w.setProperty("vim_mode", mode)
         w.setProperty("vim_pending", "")
-        w.setProperty("vim_first", 0.0)
         base = w.property("vim_style") or ""
         w.setStyleSheet(base if mode == "insert" else NORMAL_STYLE)
         if on_mode is not None:
@@ -42,35 +38,29 @@ class VimFilter(QtCore.QObject):
         kind = ev.type()
         if kind not in (QtCore.QEvent.KeyPress, QtCore.QEvent.ShortcutOverride):
             return False
-        key, mode = ev.key(), w.property("vim_mode")
-        if mode == "visual" and key == Qt.Key_Escape:
-            if kind == QtCore.QEvent.ShortcutOverride:
-                ev.accept()
-            else:
-                self.end_visual(w)
-            return True
-        if key in PASS_KEYS or key in MODIFIER_KEYS:
+        key, mode = vimui.key_name(ev), w.property("vim_mode")
+        if not key:
             return False
-        if mode != "insert" and key == Qt.Key_R and ev.modifiers() == Qt.ControlModifier:
-            if kind == QtCore.QEvent.ShortcutOverride:
-                ev.accept()
-            else:
-                w.redo()
-                w.deselect()
-            return True
-        if ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
-            # AltGr characters arrive as Ctrl+Alt on Windows; keep those
-            if not (ev.text() and ev.text().isprintable()):
-                return False
-        pending = w.property("vim_pending") or ""
-        if mode == "insert":
-            return kind == QtCore.QEvent.KeyPress and self.double_escape(w, ev)
-        if not (ev.text() and ev.text().isprintable()):
-            return False  # arrows, Home, Delete, ...
+        letter = {"normal": "n", "visual": "v"}.get(mode, "i")
+        mapping, longer = keys.active.resolve(letter, "text", (key,))
+        if mapping is not None and mapping.name.startswith("window_") and len(key) > 1:
+            return False  # vimnav's job, but not in a rename field
+        typing = len(key) == 1
         if kind == QtCore.QEvent.ShortcutOverride:
-            ev.accept()  # stop FreeCAD shortcuts from stealing the key
+            # stop FreeCAD shortcuts from stealing the key
+            if typing and mode != "insert" or not typing and (mapping or longer):
+                ev.accept()
+                return True
+            return False
+        if mode == "insert":
+            mapping = insert_keys.feed(w, key, "text", ev.isAutoRepeat())
+            if mapping is None:
+                return False
+            self.run(w, mapping)
             return True
-        self.normal_key(w, ev.text(), pending)
+        if not typing and not mapping and not longer and not sequence.typed:
+            return False  # Enter, Esc, arrows, Home, Delete, ...
+        self.normal_key(w, key)
         return True
 
     def to_normal(self, w):
@@ -78,31 +68,23 @@ class VimFilter(QtCore.QObject):
         w.setCursorPosition(max(0, w.cursorPosition() - 1))
         self.set_mode(w, "normal")
 
-    def double_escape(self, w, ev):
-        """Second quick ESCAPE_KEY: remove the first one and leave INSERT."""
-        now, first = time.monotonic(), w.property("vim_first") or 0.0
-        w.setProperty("vim_first", 0.0)
-        if not ESCAPE_KEY or ev.text() != ESCAPE_KEY or ev.isAutoRepeat():
-            return False
-        pos = w.cursorPosition()
-        if (
-            now - first <= ESCAPE_TIMEOUT
-            and not w.hasSelectedText()
-            and w.text()[max(0, pos - 1) : pos] == ESCAPE_KEY
-        ):
-            replaced = w.property("vim_replaced")
-            if replaced:  # the first press overwrote a selection: restore it
-                w.undo()
-                w.setCursorPosition(replaced)
-            else:
-                w.setProperty("vim_stray", w.text())  # lets u skip this state
-                w.backspace()
+    def run(self, w, mapping):
+        """Run a mapping that is no normal-mode command in progress."""
+        if mapping.code == "normal":
             self.to_normal(w)
-            return True
-        w.setProperty("vim_first", now)
-        end = w.selectionStart() + len(w.selectedText())
-        w.setProperty("vim_replaced", end if w.hasSelectedText() else 0)
-        return False
+        elif mapping.name.startswith("text_"):
+            self.normal_code(w, mapping.code)
+        elif mapping.name.startswith("window_"):
+            # leave a task panel field; a rename has to be finished first
+            view = w.parent() and w.parent().parent()
+            if not isinstance(view, QtGui.QAbstractItemView):
+                from . import vimnav
+
+                vimnav.move_focus(w, mapping.code)
+        else:
+            from . import vimnav
+
+            vimnav.run(mapping)
 
     def edit(self, w, start, end, op):
         """Apply d/c/y to [start, end) using insert/del so undo keeps working."""
@@ -178,8 +160,39 @@ class VimFilter(QtCore.QObject):
             w.setProperty("vim_find", k)
         return motion(k, text, pos, count, change)
 
-    def normal_key(self, w, key, pending):
-        text, typed = w.text(), pending + key
+    def normal_key(self, w, key):
+        """Look the key up, unless it is a count or belongs to f, t or r."""
+        pending = w.property("vim_pending") or ""
+        _, op, _, begun = COMMAND.match(pending).groups()
+        if begun or key in "123456789" or key == "0" and pending[-1:].isdigit():
+            if len(key) == 1:
+                self.normal_code(w, key)
+            else:
+                w.setProperty("vim_pending", "")
+            return
+        mode = "v" if w.property("vim_mode") == "visual" else "n"
+        if op:  # iw, aw, ... are keys of visual mode
+            mapping = keys.active.resolve("v", "text", (key,))[0]
+            if mapping is not None and mapping.name in ("text_inner", "text_around"):
+                mode = "v"
+        mappings = sequence.feed(key, mode, "text")
+        if mappings is None:
+            w.setProperty("vim_pending", "")
+            return
+        for mapping in mappings:
+            if not mapping.name.startswith("text_"):
+                w.setProperty("vim_pending", "")
+            self.run(w, mapping)
+        vimui.after_timeout(sequence, lambda m: self.run(w, m))
+
+    def normal_code(self, w, code):
+        """Continue the current command with one of vim's own keys."""
+        if code == "ctrl-r":
+            w.setProperty("vim_pending", "")
+            w.redo()
+            w.deselect()
+            return
+        text, typed = w.text(), (w.property("vim_pending") or "") + code
         visual = w.property("vim_mode") == "visual"
         pos = w.property("vim_cursor") if visual else w.cursorPosition()
         first, op, second, k = COMMAND.match(typed).groups()
@@ -251,15 +264,67 @@ class VimFilter(QtCore.QObject):
             if k == "p":
                 w.setCursorPosition(min(n, pos + 1))
             w.insert(QtGui.QApplication.clipboard().text() * count)
-        elif k in ("H", "J", "K", "L"):
-            # leave a task panel field; a rename has to be finished first
-            view = w.parent() and w.parent().parent()
-            if not isinstance(view, QtGui.QAbstractItemView):
-                from . import vimnav
-
-                vimnav.move_focus(w, k.lower())
 
 
+class InsertKeys:
+    """Finds mappings such as jj among the letters typed into a field."""
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.typed, self.field, self.at = (), None, 0.0
+
+    def letters(self):
+        return "".join(k for k in self.typed if len(k) == 1)
+
+    def feed(self, w, key, panel, repeated=False):
+        """The mapping that key completes, or None: then the key is typed."""
+        now, resolve = time.monotonic(), keys.active.resolve
+        if (
+            repeated
+            or self.field is not w
+            or now - self.at > vimui.option("timeoutlen") / 1000
+            or w.hasSelectedText()
+            or not w.text()[: w.cursorPosition()].endswith(self.letters())
+        ):
+            self.clear()
+        mapping, longer = resolve("i", panel, self.typed + (key,))
+        if mapping is None and not longer and self.typed:
+            self.clear()
+            mapping, longer = resolve("i", panel, (key,))
+        if mapping is not None:
+            self.take_back(w)
+            self.clear()
+            return mapping
+        if not longer or repeated:
+            self.clear()
+            return None
+        if not self.typed:
+            self.before = w.text()
+            end = w.selectionStart() + len(w.selectedText())
+            self.replaced = end if w.hasSelectedText() else 0
+        self.typed, self.field, self.at = self.typed + (key,), w, now
+        return None
+
+    def take_back(self, w):
+        """Remove the letters of the mapping that are already in the field."""
+        letters = self.letters()
+        if not letters:
+            return
+        if self.replaced:  # the first one overwrote a selection: restore it
+            for _ in letters:
+                if w.text() != self.before:
+                    w.undo()
+            w.setCursorPosition(self.replaced)
+        else:
+            w.setProperty("vim_stray", w.text())  # lets u skip this state
+            for _ in letters:
+                w.backspace()
+
+
+insert_keys = InsertKeys()
+sequence = Sequence(keys.active)
 on_mode = None  # called after every mode change
 _filter = None
 

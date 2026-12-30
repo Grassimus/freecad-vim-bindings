@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+import pytest
+from vim_bindings.keymap import OTHER, Keymap, KeymapError, Mapping, Sequence, parse, show
+from vim_bindings.keys import ACTIONS, DEFAULTS, default_keymap
+
+
+@pytest.mark.parametrize(
+    "lhs, expected",
+    [
+        ("<leader>sf", ("<leader>", "s", "f")),
+        ("<C-h>", ("<C-h>",)),
+        ("<c-H>", ("<C-h>",)),
+        ("<S-h>", ("H",)),
+        ("<C-S-x>", ("<C-S-x>",)),
+        ("<Space>x", (" ", "x")),
+        ("<cr>", ("<CR>",)),
+        ("<Esc>", ("<Esc>",)),
+        ("<F7>", ("<F7>",)),
+        ("<S-F12>", ("<S-F12>",)),
+        ("<S-Tab>", ("<S-Tab>",)),
+        ("<S-Space>", ("<S-Space>",)),
+        ("<C-Space>", ("<C-Space>",)),
+        ("<lt>", ("<",)),
+        ("<", ("<",)),
+        ("a<b", ("a", "<", "b")),
+        ("\\", ("\\",)),
+        ("ZQ", ("Z", "Q")),
+    ],
+)
+def test_parse(lhs, expected):
+    assert parse(lhs) == expected
+
+
+@pytest.mark.parametrize("lhs", ["", None, "<foo>", "<A-x>", "<F99>"])
+def test_parse_rejects(lhs):
+    with pytest.raises(KeymapError):
+        parse(lhs)
+
+
+def test_show():
+    assert show((" ", "s", "f")) == "Space s f"
+    assert show(("<C-d>",)) == "Ctrl+d"
+    assert show(("Z", "Q")) == "ZQ"
+
+
+def keymap(*rows):
+    result = Keymap()
+    for lhs, action, panels, user in rows:
+        result.add(Mapping("n", parse(lhs), action, action, panels, user))
+    return result
+
+
+def found(km, lhs, panel="tree"):
+    mapping, longer = km.resolve("n", panel, parse(lhs))
+    return mapping and mapping.action, longer
+
+
+def test_config_beats_built_in_and_panel_beats_everywhere():
+    km = keymap(("x", "all", None, False), ("x", "tree", ("tree",), False))
+    assert found(km, "x") == ("tree", False)
+    assert found(km, "x", "tasks") == ("all", False)
+    km.add(Mapping("n", ("x",), "mine", "", None, True))
+    assert found(km, "x") == ("mine", False)
+
+
+def test_a_short_key_from_the_config_hides_longer_built_in_ones():
+    km = keymap(("dd", "cut", ("tree",), False), ("d", "delete", ("tree",), True))
+    assert found(km, "d") == ("delete", False)
+    km.add(Mapping("n", ("d", "x"), "own", "", ("tree",), True))
+    assert found(km, "d") == ("delete", True)
+
+
+def test_replacing_a_key_in_one_panel_keeps_it_in_the_others():
+    km = default_keymap()
+    km.add(Mapping("n", ("j",), "mine", "", ("tree",), True))
+    assert km.resolve("n", "tree", ("j",))[0].action == "mine"
+    assert km.resolve("n", "properties", ("j",))[0].name == "tree_down"
+
+
+def test_remove():
+    km = default_keymap()
+    assert km.remove("n", parse("ZQ"))
+    assert not km.remove("n", parse("ZQ"))
+    assert km.remove("n", ("j",), ("tree",))
+    assert km.resolve("n", "tree", ("j",))[0] is None
+    assert km.resolve("n", "properties", ("j",))[0].name == "tree_down"
+    assert km.remove("n", ("w",)) is False  # a text field's key needs panel="text"
+
+
+def feed(sequence, typed, panel="tree"):
+    return [
+        None if run is None else [m.action for m in run]
+        for run in (sequence.feed(k, "n", panel) for k in parse(typed))
+    ]
+
+
+def test_sequences():
+    km = keymap(
+        ("gg", "first", ("tree",), False),
+        ("j", "down", ("tree",), False),
+        ("<leader>sf", "files", None, False),
+    )
+    s = Sequence(km)
+    assert feed(s, "gg") == [[], ["first"]]
+    assert feed(s, "gj") == [[], ["down"]]  # a broken start is dropped
+    assert feed(s, "gx") == [[], None]
+    assert feed(s, "<Space>sf") == [[], [], ["files"]]
+    assert feed(s, "<Space>j") == [[], []]  # an unknown leader key only cancels
+    assert feed(s, "j") == [["down"]]
+
+
+def test_a_complete_key_runs_when_a_longer_one_fails():
+    km = keymap(
+        ("d", "delete", ("tree",), True), ("dd", "cut", ("tree",), True), ("j", "down", None, False)
+    )
+    s = Sequence(km)
+    assert feed(s, "dj") == [[], ["delete", "down"]]
+    assert feed(s, "dd") == [[], ["cut"]]
+
+
+def test_leader_can_change():
+    km = default_keymap()
+    km.leader = (",",)
+    assert km.resolve("n", "view", (",", "s", "f"))[0].name == "find_files"
+    assert km.resolve("n", "view", (" ", "s", "f")) == (None, False)
+    assert ", (leader)" in [title for title, _ in km.rows()]
+
+
+def test_every_default_is_reachable():
+    """No built-in key hides another one."""
+    km = default_keymap()
+    for m in km.mappings:
+        for panel in m.panels or (OTHER,):
+            best, longer = km.resolve(m.mode, panel, km.expand(m.keys))
+            assert best is m, (m.name, panel)
+            assert not longer, (m.name, panel)  # would have to wait for a second key
+
+
+def test_table():
+    assert {row[0] for row in DEFAULTS} == set(ACTIONS)
+    for action in ACTIONS.values():
+        assert action.desc
+        assert action.panels or not action.code or action.name.startswith("window_")

@@ -10,13 +10,39 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 from PySide import QtCore, QtGui
+from PySide6.QtTest import QTest as QtTest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
-from freecad.vim_bindings import vimcmd, vimmacro, vimnav, vimui  # noqa: E402
+from freecad.vim_bindings import keys as keys_module  # noqa: E402
+from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimsheet, vimui  # noqa: E402
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
+
+
+# never the user's own file: run.py sends all paths into a temporary folder
+assert os.path.realpath(vimconfig.PATH).startswith(os.path.realpath(os.environ["HOME"]))
+ORIGINAL_CONFIG = None
+if os.path.isfile(vimconfig.PATH):
+    with open(vimconfig.PATH, encoding="utf-8") as _file:
+        ORIGINAL_CONFIG = _file.read()
+
+
+def use_config(text):
+    """Replace the config file and read it. None: no file."""
+    if text is None:
+        if os.path.exists(vimconfig.PATH):
+            os.remove(vimconfig.PATH)
+    else:
+        os.makedirs(os.path.dirname(vimconfig.PATH), exist_ok=True)
+        with open(vimconfig.PATH, "w", encoding="utf-8") as f:
+            f.write(text)
+    vimcmd.execute("source")
+
+
+def shown_error():
+    return vimui._toast.text() if vimui._toast else ""
 
 
 def document(*boxes):
@@ -188,16 +214,352 @@ def test_macro_slot():
     equal(doc.getObject("FromSlot") is not None, True)
 
 
+def sheet_cells(**cells):
+    doc = document()
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    for cell, value in cells.items():
+        sheet.set(cell, value)
+    doc.recompute()
+    Gui.ActiveDocument.setEdit("Sheet")
+    wait(800)
+    return sheet
+
+
+def current_cell():
+    index = vimsheet.table_of(app.focusWidget()).currentIndex()
+    return "%s%d" % (chr(65 + index.column()), index.row() + 1)
+
+
+def test_spreadsheet_moves_with_counts():
+    sheet_cells(A1="1", C1="3", A5="5")
+    for typed, cell in (
+        ("gg", "A1"),
+        ("G", "A5"),
+        ("gg$", "C1"),
+        ("0", "A1"),
+        ("3G", "A3"),
+        ("2gg", "A2"),
+        ("2jl", "B4"),
+        ("10l", "L4"),  # 0 continues a count
+        ("gk", "L3"),  # an unfinished gg is dropped
+        ("h", "K3"),
+        ("^d", "K13"),
+        ("^u", "K3"),
+    ):
+        keys(typed, 60)
+        equal((typed, current_cell()), (typed, cell))
+
+
+def test_spreadsheet_copy_and_paste():
+    sheet = sheet_cells(A1="1", A2="2")
+    for typed, cell, value in (
+        ("ggyyjjp", "A3", "1"),
+        ("ggjddjjp", "A4", "2"),
+        ("ggvjyGjp", "A6", "2"),
+    ):
+        keys(typed, 120)
+        equal((typed, sheet.getContents(cell)), (typed, value))
+
+
+def current_item():
+    return app.focusWidget().currentItem().text(0)
+
+
+def test_tree_first_last_and_delete():
+    doc = document("A", "B", "C")
+    tree_at("B")
+    keys("G")
+    equal(current_item(), "C")
+    keys("ggllj", 60)
+    equal(selected(), ["B"])
+    keys("d", 200)
+    equal([o.Name for o in doc.Objects], ["A", "C"])
+    keys("u", 300)
+    equal(sorted(o.Name for o in doc.Objects), ["A", "B", "C"])
+
+
+def test_tree_next_match():
+    document("Lid", "Gear", "Gear2")
+    tree_at("Lid")
+    vimnav._filter.tree.query = "gea"
+    for typed, item in (("n", "Gear"), ("n", "Gear2"), ("N", "Gear"), ("nn", "Gear")):
+        keys(typed, 60)
+        equal((typed, current_item()), (typed, item))
+
+
+def test_backslash_goes_to_the_tree_and_back():
+    document("A")
+    view_3d().setFocus()
+    Gui.Selection.addSelection("T", "A")
+    wait(200)
+    keys("\\", 100)
+    equal(focus(), "TreeWidget")
+    keys("\\", 100)
+    equal(focus(), "View3DInventorViewer")
+
+
+def test_picker_keys():
+    document("A", "B", "C")
+    view_3d().setFocus()
+    keys(" /", 150)
+    results = dialog().results
+    row = results.currentRow
+    keys("^n^n")
+    equal(row(), 2)
+    keys("^p")
+    equal(row(), 1)
+    keys("^j")
+    equal(row(), 2)
+    keys("^k")
+    equal(row(), 1)
+    keys("xjj")  # jj leaves the x, and only that
+    equal((dialog().prompt.text(), dialog().normal), ("x", True))
+    keys("i")
+    QtGui.QApplication.focusWidget().clear()
+    keys("jjG", 60)
+    equal(row(), 2)
+    keys("g")
+    equal(row(), 0)
+    keys("jk", 60)
+    equal(row(), 0)
+    keys("q", 150)
+    equal(dialog(), None)
+
+
+def test_command_line_keys():
+    doc = document("Old1")
+    view_3d().setFocus()
+    keys(":%s/Old/Mid/\r", 60)
+    wait(150)
+    keys(":junk more^w^wu")
+    equal(app.focusWidget().text(), "u")
+    keys("^unonsense^c", 60)
+    equal(focus(), "View3DInventorViewer")
+    keys(":")
+    QtTest.keyClick(app.focusWidget(), QtCore.Qt.Key_Up)
+    equal(app.focusWidget().text(), "%s/Old/Mid/")
+    keys("\x1b", 60)
+    equal((focus(), doc.Old1.Label), ("View3DInventorViewer", "Mid1"))
+
+
+def test_text_operators():
+    doc = document("A")
+    for start, typed, label in (
+        ("one two three", "jj0dw", "two three"),
+        ("one two three", "jj02dw", "three"),
+        ("one two three", "jj0wdiw", "one  three"),
+        ("a(bc)d", "jj0di(", "a()d"),
+        ("one two", "jj0ftx", "one wo"),
+        ("one two", "jj0f ;D", "one"),
+        ("abc", "jj0rx", "xbc"),
+        ("abc", "jj0vld", "c"),
+        ("abc", "jj0xu", "abc"),
+        ("one two", "jj0dwu", "one two"),
+        ("one", "jj0yyP", "oneone"),
+        ("one", "jj02~", "ONe"),
+    ):
+        doc.A.Label = start
+        wait(100)
+        tree_at(start)
+        keys("r" + typed, 40)
+        keys("\r", 150)
+        equal((typed, doc.A.Label), (typed, label))
+
+
+def test_task_panel():
+    Gui.activateWorkbench("PartDesignWorkbench")
+    doc = document()
+    body = doc.addObject("PartDesign::Body", "Body")
+    sketch = body.newObject("Sketcher::SketchObject", "S")
+    points = [App.Vector(*p, 0) for p in ((0, 0), (10, 0), (10, 10), (0, 10), (0, 0))]
+    for a, b in zip(points, points[1:]):
+        sketch.addGeometry(Part.LineSegment(a, b), False)
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile = sketch
+    pad.Length = 10
+    doc.recompute()
+    Gui.ActiveDocument.setEdit("Pad")
+    wait(900)
+    tasks = vimnav._filter.tasks
+    field = next(
+        w
+        for w in main.findChildren(QtGui.QAbstractSpinBox)
+        if w.isVisible() and w.objectName() == "lengthEdit"
+    )
+    field.setFocus()
+    wait(100)
+    keys("jj", 60)  # out of the number field that the tool focused
+    equal((app.focusWidget() is field, tasks.cursor is field), (False, True))
+    before = field.text()
+    keys("\r", 100)
+    equal(app.focusWidget() is field, True)
+    keys("25\x1b", 100)  # Esc restores the value
+    equal((app.focusWidget() is field, field.text()), (False, before))
+    keys("gg", 60)
+    first = tasks.cursor
+    keys("G", 60)
+    equal(tasks.cursor is first, False)
+
+
+def test_config_mappings():
+    use_config("""
+map = vim.keymap.set
+vim.g.mapleader = ","
+map("n", "<leader>n", "<cmd>new FromConfig<CR>", desc="new document")
+map("n", "gz", lambda: App_new("FromFunction"), panel="tree")
+map("i", "jk", "<Esc>")
+map("n", "x", fc.tree_open, panel="tree")
+map("n", "r", "<cmd>noh<CR>", panel="tree")
+vim.keymap.delete("i", "jj")
+
+def App_new(name):
+    import FreeCAD
+    FreeCAD.newDocument(name)
+""")
+    equal(shown_error(), "")
+    doc = document("A")
+    view_3d().setFocus()
+    keys(",", 60)
+    equal("new document" in vimui._toast.text(), True)
+    keys("n", 200)
+    equal(App.ActiveDocument.Label, "FromConfig")
+    App.closeDocument(App.ActiveDocument.Name)
+    App.setActiveDocument(doc.Name)
+    wait(200)
+    tree_at("A")
+    keys("r", 100)  # no longer renames
+    equal((focus(), selected()), ("TreeWidget", []))
+    keys("gz", 200)
+    equal(App.ActiveDocument.Label, "FromFunction")
+    view_3d().setFocus()
+    keys(":")
+    equal(app.focusWidget().property("vim_mode"), "command")
+    keys("\x1b")
+
+
+def test_config_escape_keys():
+    use_config("""
+vim.keymap.set("i", "jk", "<Esc>")
+vim.keymap.set("i", "kjl", "<Esc>")
+vim.keymap.delete("i", "jj")
+""")
+    doc = document("A")
+    for typed, label in (
+        ("rfoojkiX\r", "foXo"),
+        ("rjkiX\r", "foXXo"),  # keeps the preselected name
+        ("rkjliY\r", "foXXYo"),
+        ("rjjxkjx\r", "jjxkjx"),
+    ):
+        tree_at(doc.A.Label)
+        keys(typed)
+        wait(150)
+        equal((typed, doc.A.Label), (typed, label))
+
+
+def test_config_view_key_beats_sketcher():
+    use_config('vim.keymap.set("n", "h", "<cmd>new Mine<CR>", panel="view")')
+    Gui.activateWorkbench("SketcherWorkbench")
+    doc = document()
+    sketch = doc.addObject("Sketcher::SketchObject", "S")
+    sketch.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(10, 3, 0)), False)
+    doc.recompute()
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    view_3d().setFocus()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection("T", "S", "Edge1")
+    wait(200)
+    use_config('vim.keymap.set("n", "h", "<cmd>new Mine<CR>")')
+    keys("h", 400)  # without panel="view", Sketcher keeps its key
+    equal(([c.Type for c in sketch.Constraints], App.ActiveDocument.Label), (["Horizontal"], "T"))
+    use_config('vim.keymap.set("n", "h", "<cmd>new Mine<CR>", panel="view")')
+    keys("h", 400)
+    equal((len(sketch.Constraints), App.ActiveDocument.Label), (1, "Mine"))
+
+
+def test_config_errors_keep_the_old_mappings():
+    use_config('vim.keymap.set("n", "<leader>n", "<cmd>new Good<CR>")\nvim.o.ring = False')
+    equal(vimnav._filter.ring_spot(), None)
+    for broken, line, words in (
+        ("\nmap(", 2, "SyntaxError"),
+        ("vim.o.timeoutlen = 50\n1/0", 2, "ZeroDivisionError"),
+        ("fc.find_flies", 1, "fc.find_files"),
+    ):
+        use_config(broken)
+        equal("%s:%d: " % (vimconfig.PATH, line) in shown_error(), True)
+        equal(words in shown_error(), True)
+        equal((vimui.option("timeoutlen"), vimui.option("ring")), (300, False))
+    document("A")
+    view_3d().setFocus()
+    keys(" n", 200)
+    equal(App.ActiveDocument.Label, "Good")
+    vimui.hide_box()
+    vimconfig.start()  # as at startup: a broken file must not stop it
+    wait(2200)  # shown once the main window is visible
+    equal(shown_error().startswith("Built-in keys only. " + vimconfig.PATH), True)
+    use_config("def broken():\n    1/0\nvim.keymap.set('n', '<leader>n', broken)")
+    view_3d().setFocus()
+    keys(" n", 200)
+    equal("%s:2: ZeroDivisionError" % vimconfig.PATH in shown_error(), True)
+
+
+def test_config_options_and_set():
+    use_config('vim.o.accent = "#ff0000"\nvim.o.startmode = "normal"\nvim.o.timeoutlen = 200')
+    equal(vimui.accent().name(), "#ff0000")
+    doc = document("A")
+    tree_at("A")
+    keys("rA2\r", 60)
+    wait(150)
+    equal(doc.A.Label, "A2")
+    vimcmd.execute("set startmode=insert")
+    equal(vimui.option("startmode"), "insert")  # :set wins until the file is read again
+    vimcmd.execute("source")
+    equal(vimui.option("startmode"), "normal")
+    vimcmd.execute("set timeoutlen=0")
+    equal((vimui.option("timeoutlen"), "timeoutlen" in shown_error()), (200, True))
+
+
+def test_config_command_creates_an_example():
+    use_config(None)
+    opened, ask, editor = [], vimcmd.ask, vimconfig.open_editor
+    vimconfig.open_editor = opened.append
+    try:
+        vimcmd.ask = lambda *_: None
+        vimcmd.execute("config")
+        equal((opened, os.path.exists(vimconfig.PATH)), ([], False))
+        vimcmd.ask = lambda *_: "Yes"
+        vimcmd.execute("config")
+        equal((opened, os.path.exists(vimconfig.PATH)), ([vimconfig.PATH], True))
+        vimcmd.execute("source")
+        equal(shown_error(), "")
+    finally:
+        vimcmd.ask, vimconfig.open_editor = ask, editor
+
+
+def test_help_lists_every_key():
+    use_config('vim.keymap.set("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")')
+    text = vimui.help_html()
+    for part in ("Space s f", "Space p", "[P]ad", "Ctrl+h", "jj", "gg", "ZZ"):
+        equal((part, part in text), (part, True))
+    for action in keys_module.ACTIONS.values():
+        equal((action.name, bool(action.code or action.run)), (action.name, True))
+
+
 def run():
-    result = {}
+    result, number, part = {}, -1, os.environ.get("PART", "")
     for name, test in list(globals().items()):
         if not name.startswith("test_") or os.environ.get("ONLY", "") not in name:
+            continue
+        number += 1
+        if part and number % int(part.split("/")[1]) != int(part.split("/")[0]) - 1:
             continue
         try:
             test()
             result[name] = ""
         except Exception:
             result[name] = traceback.format_exc()
+        use_config(ORIGINAL_CONFIG)
+        vimui.hide_box()
         while dialog():
             dialog().close()
             wait(50)

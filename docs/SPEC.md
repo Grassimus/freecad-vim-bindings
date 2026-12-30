@@ -92,7 +92,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 ### Command line
 
-- `:w :wa :q :q! :wq :x :qa :e :enew :sav :b :bn :bp :bd :ls :u :red :cd :wb :py :s :macro :set :map :h`, and any FreeCAD command by name. The full list is `COMMANDS` in `vimcmd.py`.
+- `:w :wa :q :q! :wq :x :qa :e :enew :sav :b :bn :bp :bd :ls :u :red :cd :wb :py :s :macro :set :config :source :map :h`, and any FreeCAD command by name. The full list is `COMMANDS` in `vimcmd.py`.
 - `:w name` saves a copy. With another file ending, it exports the selection, or everything visible.
 - `:q` on unsaved changes asks Yes, No or Cancel. In a spreadsheet or drawing tab it closes only that tab.
 - `:q` and `:wq` refuse while a tool such as Pad is open. An open sketch is closed first.
@@ -101,7 +101,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 ### Config file
 
-**Planned.** Key mappings and options live in a Python file that reads like an nvim config. FreeCAD ships Python, so this needs no extra package.
+Key mappings and options live in a Python file that reads like an nvim config. FreeCAD ships Python, so this needs no extra package.
 
 ```python
 # ~/.config/freecad-vim/init.py
@@ -130,9 +130,14 @@ vim.keymap.delete("n", "ZQ")
 - `vim` and `fc` are available without an import, like `vim` in nvim.
 - `vim.keymap.set(mode, lhs, rhs, ...)` works as in nvim, with the options as keyword arguments. `vim.keymap.delete(mode, lhs)` replaces nvim's `del`, which is a reserved word in Python. `mode` is `n`, `i`, `v` or a list of them.
 - `lhs` accepts nvim's notation: `<leader>`, `<C-h>`, `<S-h>`, `<Space>`, `<CR>`, `<Esc>`, `<F7>`, and sequences.
+- `<A-…>` is not supported, because Alt opens menus.
 - `rhs` is `<cmd>…<CR>` with anything the `:` line accepts, a built-in action from `fc`, a Python function, or `<Esc>` in insert mode.
-- `desc` is shown in the which-key box, in `Space s k` and in `:h`. `panel` limits a mapping to `tree`, `properties`, `tasks`, `sheet` or `view`.
-- Every built-in key has a named action and is registered the same way, so each one can be moved or removed.
+- `desc` is shown in the which-key box, in `Space s k` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
+- Without `panel`, an action from `fc` works in its own panels. Anything else works everywhere except in `text`, `picker` and `cmdline`; in insert mode it works in `text`.
+- `delete` without `panel` removes the key from all panels except those three; in insert mode from all.
+- Every built-in key has a named action and is registered the same way, so each one can be moved or removed. `ACTIONS` in `keys.py` lists them. Counts, Enter and Esc in fields, and the `/` field are fixed.
+- `<leader>` always means the final `mapleader`, also in the built-in keys.
+- A mapping from the config file hides longer built-in keys that start with it, so `d` does not wait for `dd`. Between two mappings from the file, the shorter one runs after `timeoutlen`.
 - `fc.group("<leader>w", "[W]orkbench")` names a group in the which-key box.
 
 **Which key wins**
@@ -156,7 +161,9 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 
 `:set ring`, `:set noring` and `:set accent=#cba6f7`. Without an accent, the theme's colour is used. Settings and macro slots survive updates.
 
-**Planned:** an option in the config file wins over a stored `:set` value at startup and on `:source`. `:set` still changes it until then.
+`:set timeoutlen=300` sets the milliseconds for `jj` and similar keys, and `:set startmode=normal` lets text fields open in normal mode.
+
+An option in the config file wins over a stored `:set` value at startup and on `:source`. `:set` still changes it until then.
 
 ## Decisions
 
@@ -165,6 +172,7 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 | 2026-12-30 | `Space` never selects in the tree | `Space` is the leader, and `v` already selects ranges. |
 | 2026-12-30 | `.` toggles visibility instead of `Space` | `Space` is the leader. |
 | 2026-12-30 | The config file is Python with nvim's names, not Lua | FreeCAD has no Lua, and the addon should have no dependencies. Python keeps the nvim style, loops and functions. |
+| 2026-12-30 | The config file can name the panels `list`, `text`, `picker` and `cmdline` | Otherwise their keys could not be moved. |
 | 2026-12-30 | `\` and `Space t` toggle panels | Same as Neo-tree and the "[T]oggle" group in kickstart.nvim. |
 | 2026-12-30 | Enter expands or collapses in the tree, `o` opens | Enter is for moving through the tree, `o` for opening. |
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |

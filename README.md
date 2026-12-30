@@ -39,6 +39,26 @@ Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
 - `:set noring` hides the ring around the focused panel.
 - `:set accent=#cba6f7` sets the highlight colour. `:set accent=` returns to the theme's.
 
+## Config file
+
+Change any key in a Python file that reads like an nvim config. `:config` creates and opens it, `:source` reads it again.
+
+- Linux: `~/.config/freecad-vim/init.py`
+- Windows: `%LOCALAPPDATA%\freecad-vim\init.py`
+
+```python
+vim.g.mapleader = " "
+vim.o.timeoutlen = 300
+map = vim.keymap.set
+
+map("i", "jk", "<Esc>")
+map("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")
+map("n", "o", fc.tree_open, panel="tree")
+vim.keymap.delete("n", "ZQ")
+```
+
+A mapping takes a key from FreeCAD in the 3D view only with `panel="view"`. The [specification](docs/SPEC.md#config-file) has all the details, and [`keys.py`](freecad/vim_bindings/keys.py) lists the names of the actions.
+
 ## Development
 
 AI agents write and review the code, and automated tests run it in the real FreeCAD. I don't test all the changes thoroughly by myself. [AGENTS.md](AGENTS.md) has the commands and rules.

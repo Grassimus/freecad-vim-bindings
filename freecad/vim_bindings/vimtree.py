@@ -11,7 +11,6 @@ QItemSelectionModel = QtCore.QItemSelectionModel
 TREE, PROPS = "Gui::TreeWidget", "Gui::PropertyEditor::PropertyEditor"
 OBJECT_ITEM = 1001  # Gui::TreeWidget item type; documents are 1000
 
-COMMON = {"j", "k", "h", "l", "g", "G", "r", "enter", "ctrl-d", "ctrl-u", "/", "n", "N", "?"}
 COMMANDS = {
     "d": "Std_Delete",
     "y": "Std_Copy",
@@ -21,8 +20,6 @@ COMMANDS = {
     "u": "Std_Undo",
     "ctrl-r": "Std_Redo",
 }
-TREE_KEYS = COMMON | set(COMMANDS) | {"v", "o"}
-PROPS_KEYS = COMMON | {"i"}
 
 
 def _class(w):
@@ -49,7 +46,6 @@ def selected_object():
 class TreeKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
-        self.pending = ""
         self.view = None  # tree that is in visual mode
         self.anchor = None  # start of the visual range
         self.query = ""
@@ -71,11 +67,6 @@ class TreeKeys(QtCore.QObject):
     def current(view):
         index = view.currentIndex()
         return index.sibling(index.row(), 0)
-
-    def wants(self, view, k):
-        if k == "esc":
-            return view is self.view
-        return k in (TREE_KEYS if is_tree(view) else PROPS_KEYS)
 
     # -- visual mode --------------------------------------------------
     def start(self, view):
@@ -131,13 +122,10 @@ class TreeKeys(QtCore.QObject):
 
     # -- keys -------------------------------------------------------------
     def key(self, view, k):
-        pending, self.pending = self.pending, ""
+        """Do what an action's code in keys.py stands for."""
         index = self.current(view)
-        if k == "g":
-            if pending == "g":
-                self.goto(view, view.model().index(0, 0))
-            else:
-                self.pending = "g"
+        if k == "gg":
+            self.goto(view, view.model().index(0, 0))
         elif k == "G":
             last = view.model().index(view.model().rowCount() - 1, 0)
             while view.isExpanded(last) and view.model().rowCount(last):
@@ -155,8 +143,6 @@ class TreeKeys(QtCore.QObject):
                     break
                 index = following.sibling(following.row(), 0)
             self.goto(view, index)
-        elif k == "?":
-            QtCore.QTimer.singleShot(0, vimui.show_help)
         elif k == "/":
             self.search(view)
         elif k in "nN" and len(k) == 1:
@@ -176,7 +162,7 @@ class TreeKeys(QtCore.QObject):
                     view.expand(index)
         elif is_tree(view):
             self.tree_key(view, k, index)
-        else:  # property editor: r, i or Enter edits the value
+        else:  # property editor
             self.edit(view, index.sibling(index.row(), 1))
 
     def tree_key(self, view, k, index):
@@ -192,7 +178,7 @@ class TreeKeys(QtCore.QObject):
         elif k == "r":
             self.stop()
             self.edit(view, index)
-        elif k in ("enter", "o"):
+        elif k == "o":
             self.stop()
             view.setCurrentIndex(index)
             QtCore.QTimer.singleShot(0, lambda: self.open(view))

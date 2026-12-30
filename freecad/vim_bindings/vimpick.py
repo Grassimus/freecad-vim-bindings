@@ -8,8 +8,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimline, vimui
+from . import keys, vimline, vimui
 from .fuzzy import fuzzy
+from .keymap import Sequence
 
 Qt = QtCore.Qt
 FILE_TYPES = (
@@ -51,7 +52,8 @@ class Picker(QtGui.QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.accept_value = accept_value
         self.came_from = QtGui.QApplication.focusWidget()
-        self.rows, self.last_j, self.normal = [], 0.0, False
+        self.rows, self.normal = [], False
+        self.typed, self.sequence = vimline.InsertKeys(), Sequence(keys.active)
         self.results = QtGui.QListWidget()
         self.results.setFocusPolicy(Qt.NoFocus)
         self.results.setTextElideMode(Qt.ElideMiddle)
@@ -132,52 +134,45 @@ class Picker(QtGui.QDialog):
             return True
         if ev.type() != QtCore.QEvent.KeyPress:
             return False
-        key, text = ev.key(), ev.text()
-        ctrl = ev.modifiers() == Qt.ControlModifier
-        half = max(1, self.results.height() // 40)
-        if key in (Qt.Key_Return, Qt.Key_Enter):
-            self.choose()
-        elif key == Qt.Key_Escape:
-            self.close()
-        elif key == Qt.Key_Down or ctrl and key in (Qt.Key_N, Qt.Key_J):
-            self.move(1)
-        elif key == Qt.Key_Up or ctrl and key in (Qt.Key_P, Qt.Key_K):
-            self.move(-1)
-        elif ctrl and key in (Qt.Key_D, Qt.Key_U):
-            self.move(half if key == Qt.Key_D else -half)
-        elif self.normal:
-            if text in ("j", "k"):
-                self.move(1 if text == "j" else -1)
-            elif text == "g":
-                self.results.setCurrentRow(0)
-            elif text == "G":
-                self.results.setCurrentRow(self.results.count() - 1)
-            elif text in ("i", "a"):
-                self.set_normal(False)
-            elif text == "q":
-                self.close()
-            elif not text:
-                return False
-        elif text == vimline.ESCAPE_KEY and text:
-            now = time.monotonic()
-            before = self.prompt.text()[: self.prompt.cursorPosition()]
-            if (
-                now - self.last_j <= vimline.ESCAPE_TIMEOUT
-                and before.endswith(text)
-                and not ev.isAutoRepeat()
-            ):
-                self.last_j = 0.0
-                self.prompt.backspace()
-                self.set_normal(True)
-                return True
-            self.last_j = now
+        key = vimui.key_name(ev)
+        if not key:
             return False
-        elif key == Qt.Key_Backspace and not self.prompt.text():
+        if self.normal:
+            mappings = self.sequence.feed(key, "n", "picker")
+            for mapping in mappings or ():
+                self.run(mapping)
+            vimui.after_timeout(self.sequence, self.run)
+            return mappings is not None or bool(ev.text())
+        mapping = self.typed.feed(self.prompt, key, "picker", ev.isAutoRepeat())
+        if mapping is not None:
+            self.run(mapping)
+        elif key == "<BS>" and not self.prompt.text():
             self.backspace_on_empty()
         else:
-            self.last_j = 0.0
             return False
         return True
+
+    def run(self, mapping):
+        code, half = mapping.code, max(1, self.results.height() // 40)
+        if code == "choose":
+            self.choose()
+        elif code == "close":
+            self.close()
+        elif code in ("down", "up"):
+            self.move(1 if code == "down" else -1)
+        elif code in ("half_down", "half_up"):
+            self.move(half if code == "half_down" else -half)
+        elif code == "first":
+            self.results.setCurrentRow(0)
+        elif code == "last":
+            self.results.setCurrentRow(self.results.count() - 1)
+        elif code in ("insert", "normal"):
+            self.set_normal(code == "normal")
+        else:
+            from . import vimnav
+
+            self.close()
+            vimnav.run(mapping)
 
 
 # -- open documents --------------------------------------------------------
@@ -232,7 +227,7 @@ _last_picker, _last_query = None, ""
 
 
 def remember(function):
-    """Decorator: Space s r reopens the last picker with its query."""
+    """Decorator: resume() reopens the last picker with its query."""
 
     def run(query=""):
         global _last_picker
@@ -537,8 +532,8 @@ def command_rows():
         except Exception:
             continue
         title = (info.get("menuText") or name).replace("&", "")
-        keys = info.get("shortcut") or ""
-        rows.append(("%s  (%s)" % (title, name), keys, name))
+        shortcut = info.get("shortcut") or ""
+        rows.append(("%s  (%s)" % (title, name), shortcut, name))
     return sorted(rows, key=lambda row: row[0].lower())
 
 
@@ -553,9 +548,9 @@ def pick_command():
 def pick_keys():
     picker = Picker("Keys", None)
     picker.rows = [
-        ("%s   %s" % (keys, about), "[%s]" % title, keys + title)
-        for title, rows in vimui.KEYS
-        for keys, about in rows
+        ("%s   %s" % (shown, about), "[%s]" % title, shown + title)
+        for title, rows in keys.active.rows(keys.NOTES)
+        for shown, about in rows
     ]
     return picker
 

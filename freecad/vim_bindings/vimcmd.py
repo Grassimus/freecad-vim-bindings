@@ -8,7 +8,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimmacro, vimpick, vimui
+from . import keys, vimconfig, vimmacro, vimpick, vimui
 
 Qt = QtCore.Qt
 
@@ -338,23 +338,35 @@ def python(arg, _bang):
 def set_option(arg, _bang):
     from . import vimnav
 
-    name, _, value = arg.partition("=")
-    name, value, store = name.strip(), value.strip(), vimui.settings()
-    if name in ("ring", "noring"):
-        store.SetBool("FocusRing", name == "ring")
-    elif name == "accent":
-        if value and not QtGui.QColor(value).isValid():
-            raise CommandError("Not a colour: %s  (e.g. #cba6f7)" % value)
-        store.SetString("Accent", value)
-    elif name:
-        raise CommandError("Unknown option: " + name)
-    else:
+    name, equals, value = arg.partition("=")
+    name, value = name.strip(), value.strip()
+    if not name:
         vimui.message(
-            "%sring  accent=%s"
-            % ("" if store.GetBool("FocusRing", True) else "no", vimui.accent().name()),
+            "%sring  accent=%s  timeoutlen=%d  startmode=%s"
+            % (
+                "" if vimui.option("ring") else "no",
+                vimui.accent().name(),
+                vimui.option("timeoutlen"),
+                vimui.option("startmode"),
+            ),
             6000,
         )
+        return
+    if name in ("ring", "noring") and not equals:
+        name, value = "ring", name == "ring"
+    elif value.isdigit():
+        value = int(value)
+    try:
+        vimui.set_option(name, value)
+    except ValueError as error:
+        raise CommandError(str(error))
     vimnav.refresh_marks()
+
+
+def source(arg, _bang):
+    if arg:
+        raise CommandError("Only the config file can be read: " + vimpick.short(vimconfig.PATH))
+    vimconfig.source()
 
 
 def run_command(name):
@@ -452,12 +464,20 @@ COMMANDS = [
     ("u", "undo", run_command("Std_Undo"), "", "undo"),
     ("red", "redo", run_command("Std_Redo"), "", "redo"),
     ("noh", "nohlsearch", lambda a, b: Gui.Selection.clearSelection(), "", "clear the selection"),
-    ("cd", "cd", change_folder, "folder", "set the folder for :e, :w and Space s f"),
+    ("cd", "cd", change_folder, "folder", "set the folder for :e, :w and the file search"),
     ("pw", "pwd", show_folder, "", "show that folder"),
     ("wb", "workbench", workbench, "workbench", "switch workbench"),
     ("py", "python", python, "", "run Python (App, Gui, doc, sel)"),
     ("mac", "macro", vimmacro.command, "", "macros: :macro 1 w | Std_ViewFitAll"),
-    ("se", "set", set_option, "option", "ring, noring, accent=#cba6f7"),
+    (
+        "se",
+        "set",
+        set_option,
+        "option",
+        "ring, noring, accent=#cba6f7, timeoutlen=300, startmode=insert",
+    ),
+    ("conf", "config", lambda a, b: vimconfig.edit(), "", "edit the config file"),
+    ("so", "source", source, "", "read the config file again"),
     ("map", "map", lambda a, b: vimpick.pick_keys(), "", "list all keys"),
     ("h", "help", lambda a, b: vimui.show_help(), "", "show all keys"),
 ]
@@ -570,7 +590,7 @@ def complete(text):
     if kind == "doc":
         names = [d.Label for d in vimpick.documents()]
     elif kind == "option":
-        names = ["ring", "noring", "accent="]
+        names = ["ring", "noring", "accent=", "timeoutlen=", "startmode="]
     elif kind == "workbench":
         names = sorted(w.MenuText for w in Gui.listWorkbenches().values())
     return [(n, start + n) for n in names if not arg or vimpick.fuzzy(arg, n) is not None]
@@ -682,34 +702,35 @@ class CommandLine(QtGui.QFrame):
             return False
         if kind != QtCore.QEvent.KeyPress:
             return False
-        key, ctrl = ev.key(), ev.modifiers() == Qt.ControlModifier
-        if key in (Qt.Key_Return, Qt.Key_Enter):
+        key = vimui.key_name(ev)
+        mapping = keys.active.resolve("i", "cmdline", (key,))[0] if key else None
+        code = mapping.code if mapping is not None else None
+        if mapping is not None and code is None:
+            self.finish()
+            from . import vimnav
+
+            vimnav.run(mapping)
+        elif code == "run":
             if self.list.currentRow() >= 0:
                 self.accept()
             self.finish(self.prompt.text())
-        elif (
-            key == Qt.Key_Escape
-            or ctrl
-            and key == Qt.Key_C
-            or key == Qt.Key_Backspace
-            and not self.prompt.text()
-        ):
+        elif code == "cancel" or key == "<BS>" and not self.prompt.text():
             self.finish()
-        elif key == Qt.Key_Tab or ctrl and key == Qt.Key_Y:
+        elif code == "complete":
             self.accept()
-        elif key == Qt.Key_Backtab or ctrl and key == Qt.Key_P:
+        elif code == "previous":
             self.move(-1)
-        elif ctrl and key == Qt.Key_N:
+        elif code == "next":
             self.move(1)
-        elif key in (Qt.Key_Up, Qt.Key_Down):
-            self.recall(-1 if key == Qt.Key_Up else 1)
-        elif ctrl and key == Qt.Key_W:
+        elif code in ("older", "newer"):
+            self.recall(-1 if code == "older" else 1)
+        elif code == "delete_word":
             text = self.prompt.text()[: self.prompt.cursorPosition()]
             rest = self.prompt.text()[self.prompt.cursorPosition() :]
             kept = re.sub(r"(\w+|[^\w\s]+)\s*$", "", text)
             self.prompt.setText(kept + rest)
             self.prompt.setCursorPosition(len(kept))
-        elif ctrl and key == Qt.Key_U:
+        elif code == "clear":
             self.prompt.clear()
         else:
             return False

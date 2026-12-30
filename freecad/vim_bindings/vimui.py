@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: MIT
 """Mode indicator, cursor frame and command lists (colours follow yazi)."""
 
+import html
+
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
+
+from . import keys
+from .keymap import with_modifiers
 
 Qt = QtCore.Qt
 STYLES = {
@@ -13,86 +18,63 @@ STYLES = {
     "INSERT": "background:#6fbf73; color:black;",
 }
 
-KEYS = [
-    (
-        "Everywhere",
-        [
-            ("Ctrl+h j k l", "move between panels (also Shift, outside text)"),
-            (":", "command line; Tab completes, :h shows this list"),
-            (".", "show or hide the selection"),
-            ("ZZ  ZQ", "save and close, close without saving"),
-            ("\\", "jump to the selection in the tree, and back"),
-            ("jj", "insert to normal mode"),
-        ],
-    ),
-    (
-        "Space (leader)",
-        [
-            ("Space Space", "switch document"),
-            ("Space /", "search objects in this document"),
-            ("Space q", "list objects with errors"),
-            ("Space m 1 ... 0", "run macro 1 to 10"),
-            ("Space M 1 ... 0", "assign macro 1 to 10"),
-            ("Space s f", "find and open a file"),
-            ("Space s .", "recent files"),
-            ("Space s g", "search objects in all open documents"),
-            ("Space s w", "same, starting with the selected object's name"),
-            ("Space s c", "search and run FreeCAD commands"),
-            ("Space s d", "list objects with errors"),
-            ("Space s k", "search these keys"),
-            ("Space s r", "resume the last search"),
-            ("Space s s", "list all searches"),
-        ],
-    ),
-    (
-        "Tree",
-        [
-            ("j k h l", "move, collapse, expand"),
-            ("gg G Ctrl+d Ctrl+u", "first, last, half a page down or up"),
-            ("v", "visual mode: select a range with j k"),
-            ("Esc or v", "leave visual mode"),
-            ("Enter or o", "open (same as double-click)"),
-            ("r", "rename"),
-            ("y x p d", "copy, cut, paste, delete"),
-            ("u Ctrl+r", "undo, redo"),
-            ("/ n N", "search, next, previous"),
-        ],
-    ),
-    (
-        "Tasks",
-        [
-            ("j k h l gg G", "move between controls"),
-            ("Enter", "press, toggle or edit; Enter/Esc leaves a field"),
-        ],
-    ),
-    (
-        "Spreadsheet",
-        [
-            ("h j k l 0 $ gg G", "move; counts work: 5j, 12G"),
-            ("i a r Enter", "edit cell (s or cc: replace)"),
-            ("v V", "select cells, rows"),
-            ("yy dd x p", "copy, cut, cut, paste (y d after v)"),
-        ],
-    ),
-    (
-        "Text fields, normal mode",
-        [
-            ("h l w b e W B E 0 ^ $", "move"),
-            ("f F t T ; ,", "jump to a character"),
-            ("d c y", 'with any motion or iw aw i( a( i" ...'),
-            ("v x s r ~ D C S p P u Ctrl+r", "as in vim"),
-        ],
-    ),
-]
+SPECIAL = {
+    Qt.Key_Return: "<CR>",
+    Qt.Key_Enter: "<CR>",
+    Qt.Key_Escape: "<Esc>",
+    Qt.Key_Tab: "<Tab>",
+    Qt.Key_Backtab: "<S-Tab>",
+    Qt.Key_Backspace: "<BS>",
+    Qt.Key_Delete: "<Del>",
+    Qt.Key_Up: "<Up>",
+    Qt.Key_Down: "<Down>",
+    Qt.Key_Left: "<Left>",
+    Qt.Key_Right: "<Right>",
+    Qt.Key_Home: "<Home>",
+    Qt.Key_End: "<End>",
+    Qt.Key_PageUp: "<PageUp>",
+    Qt.Key_PageDown: "<PageDown>",
+}
+SPECIAL.update({getattr(Qt, "Key_F%d" % n): "<F%d>" % n for n in range(1, 36)})
+
+
+def key_name(ev):
+    """The pressed key as keymap.py names it, or "" (e.g. for Shift alone)."""
+    mods = ev.modifiers() & ~Qt.KeypadModifier
+    ctrl, shift = bool(mods & Qt.ControlModifier), bool(mods & Qt.ShiftModifier)
+    name, text = SPECIAL.get(ev.key()), ev.text()
+    if name:
+        if mods & (Qt.AltModifier | Qt.MetaModifier):
+            return ""
+        return with_modifiers(name, ctrl, shift and name not in ("<CR>", "<Esc>", "<S-Tab>"))
+    if ctrl and not mods & (Qt.AltModifier | Qt.MetaModifier):
+        return with_modifiers(chr(ev.key()), True, shift) if 32 <= ev.key() < 127 else ""
+    if not text or not text.isprintable():  # AltGr characters are printable
+        return ""
+    return "<S-Space>" if text == " " and shift else text
+
+
+def after_timeout(sequence, run):
+    """Run what was typed so far, unless another key follows in time."""
+    typed = sequence.typed
+
+    def finish():
+        mapping = sequence.exact
+        if mapping is not None and sequence.typed == typed:
+            sequence.clear()
+            run(mapping)
+
+    if sequence.exact is not None:
+        QtCore.QTimer.singleShot(option("timeoutlen"), finish)
 
 
 def help_html():
     rows = []
-    for title, keys in KEYS:
-        rows.append("<tr><td colspan=2><b>%s</b></td></tr>" % title)
+    for title, mapped in keys.active.rows(keys.NOTES):
+        rows.append("<tr><td colspan=2><b>%s</b></td></tr>" % html.escape(title))
         rows += [
-            "<tr><td><code>%s</code></td><td>%s</td></tr>" % (k.replace("<", "&lt;"), about)
-            for k, about in keys
+            "<tr><td><code>%s</code></td><td>%s</td></tr>" % (html.escape(k), html.escape(about))
+            for k, about in mapped
         ]
     return "<table cellspacing=4>%s</table>" % "".join(rows)
 
@@ -152,7 +134,10 @@ def error(text):
 
 def which_key(rows):
     """Possible next keys, like which-key.nvim without delay."""
-    table = "".join("<tr><td><b>%s</b>&nbsp;&nbsp;</td><td>%s</td></tr>" % r for r in rows)
+    table = "".join(
+        "<tr><td><b>%s</b>&nbsp;&nbsp;</td><td>%s</td></tr>" % tuple(map(html.escape, r))
+        for r in rows
+    )
     _show_box(
         "<table>%s</table>" % table,
         "background:#1d2433; color:white; border:1px solid %s;" % accent().name(),
@@ -176,9 +161,53 @@ def settings():
     return App.ParamGet("User parameter:Plugins/VimBindings")
 
 
+# name -> (type, name in the stored settings, default)
+OPTIONS = {
+    "ring": (bool, "FocusRing", True),
+    "accent": (str, "Accent", ""),
+    "timeoutlen": (int, "TimeoutLen", 300),
+    "startmode": (str, "StartMode", "insert"),
+}
+from_config = {}  # options set in the config file: they win over stored ones
+
+
+def option(name):
+    if name in from_config:
+        return from_config[name]
+    kind, stored, default = OPTIONS[name]
+    store = settings()
+    get = {bool: store.GetBool, int: store.GetInt, str: store.GetString}[kind]
+    return get(stored, default)
+
+
+def check_option(name, value):
+    """Raise ValueError if an option cannot have this value."""
+    if name not in OPTIONS:
+        raise ValueError("Unknown option: %s  (there are: %s)" % (name, ", ".join(OPTIONS)))
+    kind = OPTIONS[name][0]
+    if type(value) is not kind:
+        wanted = {bool: "True or False", int: "a number", str: "a text"}[kind]
+        raise ValueError("%s must be %s, not %r" % (name, wanted, value))
+    if name == "accent" and value and not QtGui.QColor(value).isValid():
+        raise ValueError("Not a colour: %s  (e.g. #cba6f7)" % value)
+    if name == "timeoutlen" and not 0 < value <= 10000:
+        raise ValueError("timeoutlen must be 1 to 10000 milliseconds")
+    if name == "startmode" and value not in ("insert", "normal"):
+        raise ValueError("startmode must be insert or normal")
+
+
+def set_option(name, value):
+    """Store an option. It wins over the config file until that is read again."""
+    check_option(name, value)
+    kind, stored, _ = OPTIONS[name]
+    store = settings()
+    {bool: store.SetBool, int: store.SetInt, str: store.SetString}[kind](stored, value)
+    from_config.pop(name, None)
+
+
 def accent():
     """:set accent=..., else the theme's accent, else the highlight colour."""
-    own = QtGui.QColor(settings().GetString("Accent", ""))
+    own = QtGui.QColor(option("accent"))
     if own.isValid():
         return own
     value = App.ParamGet("User parameter:BaseApp/Preferences/Themes").GetUnsigned(
