@@ -7,7 +7,7 @@ from vim_bindings import config
 from vim_bindings.keymap import parse
 from vim_bindings.keys import default_keymap
 
-OPTIONS = ("ring", "accent", "timeoutlen", "startmode")
+OPTIONS = ("ring", "accent", "timeoutlen", "startmode", "autocancel")
 SPEC = Path(__file__).resolve().parents[2] / "docs/SPEC.md"
 
 
@@ -48,6 +48,7 @@ def test_example_in_the_spec(load):
         "ring": True,
         "accent": "#cba6f7",
         "startmode": "insert",
+        "autocancel": True,
     }
     assert get(keymap, "i", "text", "jk").name == "text_normal"
     assert get(keymap, "i", "picker", "jk").name == "text_normal"

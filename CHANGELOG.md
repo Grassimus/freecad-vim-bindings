@@ -11,6 +11,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Vim's own keys as defaults: `Esc`, `\` as leader, `Ctrl+w` and `hjkl`, `cc`, `dd`, `yy`. FreeCAD keeps `Space`.
 - A config file for keys and options, with `:config` and `:source`.
 - `Ctrl+q` leaves a sketch or cancels a tool, on Windows. `fc.leave_editing` maps it elsewhere.
+- `Enter` in an object search opens the object, and `Shift+Enter` shows it in the tree. `:set noautocancel` keeps an open tool.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed

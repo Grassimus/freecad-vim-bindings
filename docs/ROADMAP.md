@@ -51,7 +51,7 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 ### 10. Find formulas
 For when you roughly remember a formula, but not exactly or not where it is. Two fuzzy searches in a small popup, on leader keys, so that they also work while a sketch is open.
 - [ ] **In this sketch**, `<leader>se`: lists the constraints of the open sketch with name, formula and value. Enter selects the constraint and shows it in the 3D view.
-- [ ] **In the whole document**, `<leader>sE`: lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter goes to the object or cell.
+- [ ] **In the whole document**, `<leader>sE`: lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter opens the object or cell, and `Shift+Enter` shows it in the tree.
 - [ ] Typing matches the formula, the name and the object, for example `width / 2`, `Sheet.width` or `Pad Length`.
 - [ ] Constraints and cells that have a name but no formula are listed, too.
 - [ ] The search in a sketch leaves the sketch open, and Esc restores the selection and the focus from before.
@@ -64,17 +64,6 @@ A page in FreeCAD's preferences that lists every key and can change it, for peop
 - [ ] It records a new key by pressing it, and warns about conflicts with the addon and with FreeCAD.
 - [ ] A single key or all keys can be reset to the defaults.
 - [ ] Changes work without a restart.
-
-### 13. Open or reveal from a search
-Enter opens files and documents, but in the object searches it only selects the object and shows it in the tree.
-- [ ] Enter opens the object, like `o` in the tree: a sketch or Pad for editing, a spreadsheet in its tab. An object that cannot be opened is shown in the tree instead.
-- [ ] `Shift+Enter` shows the object in the tree, as Enter does today.
-- [ ] In the file and document searches, `Shift+Enter` shows the document in the tree if it is open.
-- [ ] If another sketch is open, Enter closes it, keeps its changes, and opens the object.
-- [ ] If a tool such as Pad is open, an option decides, in `init.py` and with `:set`. Either Enter cancels the tool, says so in the status bar and opens the object (default), or it only shows a message to finish the tool first.
-- [ ] Both keys work in insert and normal mode and can be changed in `init.py`. The search box shows them.
-- [ ] The formula searches (item 10) use the same two keys.
-- [ ] A GUI test covers a sketch, a spreadsheet and an object that cannot be opened, each also with a sketch and with a Pad open, and both values of the option.
 
 ### 14. Highlight the matching letters in searches
 Shows why a row was found: the letters that match the query stand out.

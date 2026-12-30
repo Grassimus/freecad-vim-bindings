@@ -342,18 +342,20 @@ def set_option(arg, _bang):
     name, value = name.strip(), value.strip()
     if not name:
         vimui.message(
-            "%sring  accent=%s  timeoutlen=%d  startmode=%s"
+            "%sring  accent=%s  timeoutlen=%d  startmode=%s  %sautocancel"
             % (
                 "" if vimui.option("ring") else "no",
                 vimui.accent().name(),
                 vimui.option("timeoutlen"),
                 vimui.option("startmode"),
+                "" if vimui.option("autocancel") else "no",
             ),
             6000,
         )
         return
-    if name in ("ring", "noring") and not equals:
-        name, value = "ring", name == "ring"
+    switch = name[2:] if name.startswith("no") else name
+    if switch in ("ring", "autocancel") and not equals:
+        name, value = switch, name == switch
     elif value.isdigit():
         value = int(value)
     try:
@@ -474,7 +476,7 @@ COMMANDS = [
         "set",
         set_option,
         "option",
-        "ring, noring, accent=#cba6f7, timeoutlen=300, startmode=insert",
+        "ring, noring, accent=#cba6f7, timeoutlen=300, startmode=insert, autocancel",
     ),
     ("conf", "config", lambda a, b: vimconfig.edit(), "", "edit the config file"),
     ("so", "source", source, "", "read the config file again"),
@@ -591,6 +593,7 @@ def complete(text):
         names = [d.Label for d in vimpick.documents()]
     elif kind == "option":
         names = ["ring", "noring", "accent=", "timeoutlen=", "startmode="]
+        names += ["autocancel", "noautocancel"]
     elif kind == "workbench":
         names = sorted(w.MenuText for w in Gui.listWorkbenches().values())
     return [(n, start + n) for n in names if not arg or vimpick.fuzzy(arg, n) is not None]

@@ -18,7 +18,7 @@ wait = QTest.qWait
 
 
 def keys(text, pause=30):
-    """Type like a user. ^x is Ctrl+x, \\r Enter, \\x1b Escape."""
+    """Type like a user. ^x is Ctrl+x, \\r Enter, \\n Shift+Enter, \\x1b Escape."""
     ctrl = False
     for c in text:
         if c == "^" and not ctrl:
@@ -27,6 +27,8 @@ def keys(text, pause=30):
         w = app.focusWidget() or main
         if ctrl:
             QTest.keyClick(w, c, Qt.ControlModifier)
+        elif c == "\n":
+            QTest.keyClick(w, Qt.Key_Return, Qt.ShiftModifier)
         elif c in SPECIAL:
             QTest.keyClick(w, SPECIAL[c])
         else:

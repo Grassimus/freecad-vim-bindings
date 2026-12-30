@@ -171,3 +171,8 @@ def test_keys_that_vim_does_not_have_are_free(panel):
     for key in (" ", "H", "J", "K", "L") + (("r", ".") if panel != "text" else ()):
         assert km.resolve("n", panel, (key,)) == (None, False)
     assert km.resolve("i", "text", ("j",)) == (None, False)
+
+
+def test_modified_enter_is_shown_like_enter():
+    assert show(parse("<S-CR>")) == "Shift+Enter"
+    assert show(parse("<C-CR>")) == "Ctrl+Enter"

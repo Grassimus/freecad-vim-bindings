@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimsheet, vimui  # noqa: E402
+from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimpick, vimsheet, vimui  # noqa: E402
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
@@ -442,6 +442,128 @@ def test_spreadsheet_empties_cells():
     equal((sheet.getContents("A3"), sheet.width), ("9", 9))
 
 
+def search(action, query, enter="\r"):
+    """Search for something and press Enter (or \\n: Shift+Enter)."""
+    keys(key(action), 100)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    keys(query, 30)
+    keys(enter, 100)
+    wait(1200)
+
+
+def status():
+    return main.statusBar().currentMessage()
+
+
+def edited():
+    e = Gui.ActiveDocument.getInEdit()
+    return e and e.Object.Name
+
+
+def test_search_opens_or_reveals_an_object():
+    doc = pad_document()
+    doc.addObject("Spreadsheet::Sheet", "Sheet")
+    doc.addObject("App::FeaturePython", "Plain")
+    doc.recompute()
+    wait(300)
+    view_3d().setFocus()
+    search("objects", "Pad", "\n")
+    equal((edited(), selected(), focus()), (None, ["Pad"], "TreeWidget"))
+    view_3d().setFocus()
+    search("objects", "Pad")
+    equal((edited(), Gui.Control.activeDialog()), ("Pad", True))
+    keys("^a7", 60)
+    vimnav.leave_editing()
+    wait(600)
+    equal((edited(), doc.Pad.Length.Value), (None, 10))  # Cancel undoes it
+    search("objects_everywhere", "S")
+    equal(edited(), "S")
+    Gui.ActiveDocument.resetEdit()
+    wait(600)
+    search("objects", "Plain")  # cannot be opened: shown in the tree
+    equal((vimnav.tool_open(), selected(), focus()), (False, ["Plain"], "TreeWidget"))
+    search("objects", "Sheet")
+    tab = vimnav._filter.view_state()[0].widget()
+    equal(tab.metaObject().className(), "SpreadsheetGui::SheetView")
+
+
+def test_search_opens_an_object_while_another_is_open():
+    doc = pad_document()
+    for w in ("view", "tree"):
+        tree_at("S")
+        keys(key("tree_open"), 900)
+        points = len(doc.S.Geometry)
+        doc.S.addGeometry(Part.Point(App.Vector(points, 1, 0)), False)
+        if w == "view":
+            view_3d().setFocus()
+            vimpick.pick_object("Pad")
+            wait(300)
+            keys("\r", 1500)
+        else:
+            tree_at("Other")
+            vimnav._filter.explicit = app.focusWidget()
+            search("objects", "Pad")
+        equal((w, edited(), len(doc.S.Geometry)), (w, "Pad", points + 1))
+        # now a tool is open: it is cancelled, or stays
+        keys("^a7", 60)
+        vimui.set_option("autocancel", False)
+        vimpick.open_object(("T", "S"))
+        wait(900)
+        equal((edited(), "finish it first" in status()), ("Pad", True))
+        vimui.set_option("autocancel", True)
+        vimpick.open_object(("T", "S"))
+        wait(1200)
+        equal((edited(), doc.Pad.Length.Value), ("S", 10))
+        equal("Pad was cancelled" in status(), True)
+        Gui.ActiveDocument.resetEdit()
+        wait(700)
+
+
+def test_search_opens_an_object_without_the_tree():
+    doc = pad_document()
+    panel = vimpick.tree_view()
+    while not isinstance(panel, QtGui.QDockWidget):
+        panel = panel.parentWidget()
+    panel.hide()
+    try:
+        wait(200)
+        vimpick.open_object(("T", "Pad"))
+        wait(900)
+        equal(edited(), "Pad")
+        doc.Pad.Length = 7
+        close_tool("Cancel")
+        equal((edited(), doc.Pad.Length.Value), (None, 10))
+    finally:
+        panel.show()
+        wait(200)
+
+
+def test_search_reveals_a_document():
+    document("A")
+    App.newDocument("Second")
+    wait(300)
+    view_3d().setFocus()
+    search("documents", "T", "\n")
+    equal((App.ActiveDocument.Name, focus(), current_item()), ("T", "TreeWidget", "T"))
+    vimpick.reveal_file("C:/not/open.FCStd")
+    equal("not open" in status(), True)
+
+
+def test_picker_shows_its_keys():
+    document("A")
+    vimpick.pick_object()
+    wait(100)
+    equal("Shift+Enter" in dialog().info.text(), True)
+    dialog().close()
+    vimpick.pick_command()
+    wait(100)
+    equal("Shift+Enter" in dialog().info.text(), False)
+    dialog().close()
+
+
 def test_picker_keys():
     document("A", "B", "C")
     view_3d().setFocus()
@@ -704,7 +826,7 @@ def check_keys_reach_the_tree_after_popups(edited):
         ("command", lambda: keys(":pwd\r", 60)),
         ("tree search", lambda: keys("/Other\x1b", 60)),
         ("rename", lambda: keys(key("tree_rename") + "x\x1b\x1b", 60)),
-        ("object search", lambda: keys(key("objects") + "Other\r", 60)),
+        ("object search", lambda: keys(key("objects") + "Other\n", 60)),
     ):
         view_3d().setFocus()
         wait(100)

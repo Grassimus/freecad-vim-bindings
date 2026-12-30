@@ -238,6 +238,7 @@ EXAMPLE = """\
 # vim.o.ring = True             # ring around the focused panel
 # vim.o.accent = "#cba6f7"
 # vim.o.startmode = "insert"    # or "normal"
+# vim.o.autocancel = True       # opening an object from a search cancels an open tool
 
 # map = vim.keymap.set
 

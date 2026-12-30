@@ -96,6 +96,8 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - The possible next keys appear at once. An unknown key cancels.
 - Matching is fuzzy with smartcase.
+- Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
+- If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
 
 ### Command line
@@ -118,6 +120,7 @@ vim.o.timeoutlen = 300
 vim.o.ring = True
 vim.o.accent = "#cba6f7"
 vim.o.startmode = "insert"
+vim.o.autocancel = True
 
 map = vim.keymap.set
 
@@ -169,7 +172,7 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 
 `:set ring`, `:set noring` and `:set accent=#cba6f7`. Without an accent, the theme's colour is used. Settings and macro slots survive updates.
 
-`:set timeoutlen=300` sets the milliseconds for `jj` and similar keys, and `:set startmode=normal` lets text fields open in normal mode.
+`:set timeoutlen=300` sets the milliseconds for `jj` and similar keys, and `:set startmode=normal` lets text fields open in normal mode. `:set noautocancel` keeps an open tool when a search would open another object.
 
 An option in the config file wins over a stored `:set` value at startup and on `:source`. `:set` still changes it until then.
 
