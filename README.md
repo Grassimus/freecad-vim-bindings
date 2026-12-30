@@ -20,6 +20,10 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `\\` | switch document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
+| `\se`, `\sE` | find a constraint in this sketch, a formula in the document |
+| `\e` | go to the model tree, or hide it |
+| `\tt`, `\tc`, `\tr`, `\ts` | show or hide Tasks, Python console, Report view, Selection view |
+| `\pp`, `\pk`, `\bc`, ... | Pad, Pocket, Cut and FreeCAD's other tools, grouped by workbench |
 | `\sc` | search FreeCAD's commands |
 | `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |
@@ -43,6 +47,8 @@ Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
 ## Config file
 
 Change any key in a Python file that reads like an nvim config. `:config` creates and opens it, `:source` reads it again.
+
+You can change every key in FreeCAD's preferences, under Vim Bindings. Or write a config file:
 
 - Linux: `~/.config/freecad-vim/init.py`
 - Windows: `%LOCALAPPDATA%\freecad-vim\init.py`

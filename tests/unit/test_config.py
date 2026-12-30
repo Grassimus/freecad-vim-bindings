@@ -65,7 +65,7 @@ def test_commented_example_works(load):
     text = re.sub(r"^# (?=vim|map|fc)", "", config.EXAMPLE, flags=re.M)
     assert "\nmap(" in text
     keymap, _ = load(text)
-    assert keymap.group((" ", "w")) == "[W]orkbench"
+    assert keymap.group((" ", "o")) == "[O]pen workbench"
 
 
 def test_empty_file_changes_nothing(load):

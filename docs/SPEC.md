@@ -31,25 +31,26 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 - A panel that the user moved into while editing also gets its plain keys back. Selecting an object in it does not end that.
 - It does not go back if the document changed, if a dialog changed the tab, or if the user is in another panel by then.
 - A ring in the accent colour surrounds the focused panel.
-- `fc.toggle_tree` jumps to the selected object in the tree, and back. It has no default key. **Planned:** see "Showing and hiding panels".
 
 ### Showing and hiding panels
 
-**Planned.** `\` is now the default leader, so the Model panel needs another default key; it is written as `\` here. It works like Neo-tree in kickstart.nvim, and the rest sits in its `<leader>t` "[T]oggle" group.
+This works like a file explorer in nvim, from the 3D view, the panels and an open sketch or tool.
 
 | Keys | Panel |
 |---|---|
-| `\` | Model (tree and properties) |
+| `<leader>e` | Model (tree and properties) |
 | `<leader>tt` | Tasks |
 | `<leader>tc` | Python console |
 | `<leader>tr` | Report view |
 | `<leader>ts` | Selection view |
 
-- `\` outside the tree shows the Model panel if it is hidden, and focuses the selected object. `\` in the tree hides the panel and returns focus to the 3D view.
+- `<leader>e` outside the tree shows the Model panel if it is hidden, and focuses the selected object. `<leader>e` in the tree hides the panel and returns focus to the 3D view.
 - `<leader>t…` shows a hidden panel without moving focus, and hides a visible one. If the hidden panel had focus, focus goes to the 3D view.
+- A panel behind another tab counts as hidden: its key brings it to the front.
+- Focus never ends up in a hidden panel, also not when a dialog or tool closes.
 - Tree and properties share one FreeCAD panel, so they hide together.
 - Panels in FreeCAD's overlay mode toggle too.
-- Hiding Tasks never closes or cancels the tool that is open in it.
+- Hiding Tasks never closes or cancels the tool that is open in it. The next tool that opens shows the panel again.
 
 ### Text fields
 
@@ -64,10 +65,12 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - `j k` move, `l` expands or enters, `h` collapses or goes to the parent, `gg G Ctrl+d Ctrl+u` jump.
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
-- `Enter` currently opens as well. **Planned:** in the tree, Enter expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
+- In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value. A value with a dropdown list gets the list keys described under Tasks.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
+- `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
+- If a copy would break a body, or nothing around the selected object can hold it, the result is FreeCAD's own paste. At the top level of a document, copies always go to the bottom: FreeCAD offers no way to change that order.
 - `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
 
 ### Tasks
@@ -90,6 +93,7 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 | `<leader><leader>` | open documents, most recently used first |
 | `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
 | `<leader>sf`, `<leader>s.` | find files, recent files |
+| `<leader>se`, `<leader>sE` | constraints in the open or selected sketch, formulas in the document |
 | `<leader>sc` | FreeCAD commands |
 | `<leader>sd`, `<leader>q` | objects with errors |
 | `<leader>sk`, `<leader>sh`, `<leader>sr`, `<leader>ss` | keys, help, resume, all searches |
@@ -97,9 +101,71 @@ FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS 
 
 - The possible next keys appear at once. An unknown key cancels.
 - Matching is fuzzy with smartcase.
+- Results are a table without lines: name first, details dimmer. Files show name and folder; objects show name, type and, if several documents are searched, the document. The search matches the folder of a file, too.
+- The column widths depend on all rows, so they stay while you type. Long text is shortened in the middle, the name last.
+- The matched letters have the complementary colour of the accent colour, made lighter or darker where it would be hard to read.
 - Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
 - If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
+- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, and constraints and cells that have only a name.
+- Enter on a constraint selects it and makes it visible in the 3D view. A sketch that is open stays open. Enter on a cell opens its spreadsheet there.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
+
+### Tool keys
+
+The tools of the modelling workbenches start with the leader, from any workbench. Sketcher keeps FreeCAD's own keys, e.g. `G L` for a line.
+
+**PartDesign**: `<leader>p` and
+
+| Keys | Tool |
+|---|---|
+| directly | `b` new body, `s` new sketch, `p` pad, `k` pocket, `r` revolution, `g` groove, `h` hole, `f` fillet, `c` chamfer, `d` draft, `t` thickness, `m` mirrored, `l` linear pattern, `o` polar pattern, `M` multi-transform, `B` boolean operation, `S` sub-shape binder, `y` clone (copy), `T` set tip, `G` involute gear, `w` sprocket (wheel) |
+| `a` additive | `al` additive loft, `ap` additive pipe (sweep), `ah` additive helix, `ab` additive box, `ac` additive cylinder, `as` additive sphere, `an` additive cone, `ae` additive ellipsoid, `at` additive torus, `ai` additive prism, `aw` additive wedge |
+| `u` subtractive | `ul` subtractive loft, `up` subtractive pipe (sweep), `uh` subtractive helix, `ub` subtractive box, `uc` subtractive cylinder, `us` subtractive sphere, `un` subtractive cone, `ue` subtractive ellipsoid, `ut` subtractive torus, `ui` subtractive prism, `uw` subtractive wedge |
+| `D` datum | `Dp` datum plane, `Dl` datum line, `Do` datum point, `Dc` local coordinate system |
+
+**Part**: `<leader>b` and
+
+| Keys | Tool |
+|---|---|
+| directly | `c` cut, `u` union (fuse), `i` intersection (common), `e` extrude, `r` revolve, `l` loft, `w` sweep, `m` mirror, `z` scale (size), `f` fillet, `h` chamfer, `t` thickness, `o` 3D offset, `O` 2D offset, `F` face from wires, `R` ruled surface, `s` section, `S` cross-sections, `P` projection on surface, `B` shape builder, `g` compound (group), `G` explode compound, `d` defeaturing, `v` check geometry (verify), `a` appearance per face, `y` simple copy |
+| `p` primitive | `pb` box, `pc` cylinder, `ps` sphere, `pn` cone, `pt` torus, `pu` tube, `pp` any primitive ... |
+| `j` join | `jc` join: connect, `je` join: embed, `jo` join: cutout |
+| `x` split | `xf` split: boolean fragments, `xs` split: slice to compound, `xa` split: slice apart, `xx` split: XOR |
+
+**Assembly**: `<leader>a` and
+
+| Keys | Tool |
+|---|---|
+| directly | `a` new assembly, `o` activate (open) assembly, `i` insert component, `n` new part, `g` ground (toggle), `s` solve, `v` exploded view, `m` simulation (motion), `b` bill of materials |
+| `j` joint | `jf` fixed joint, `jr` revolute joint, `jc` cylindrical joint, `js` slider joint, `jb` ball joint, `jd` distance joint, `jp` parallel joint, `jv` perpendicular (vertical) joint, `ja` angle joint, `jk` rack and pinion joint, `jw` screw joint, `jg` gears joint, `jt` belt joint |
+
+**Draft**: `<leader>d` and
+
+| Keys | Tool |
+|---|---|
+| directly | `l` line, `w` wire (polyline), `f` fillet, `a` arc, `A` arc by 3 points, `c` circle, `e` ellipse, `r` rectangle, `p` polygon, `b` B-spline, `B` Bézier curve, `.` point, `F` facebinder, `s` shape from text (string), `h` hatch, `t` text, `d` dimension, `L` label, `m` move, `R` rotate, `S` scale, `M` mirror, `o` offset, `x` trim or extend, `X` stretch, `y` clone (copy), `E` edit points, `j` join, `J` split (opposite of join), `u` upgrade, `U` downgrade, `W` wire to B-spline, and back, `k` to sketch, and back, `v` 2D view of a shape, `P` working plane, `G` grid on or off |
+| `g` array | `gr` rectangular array, `gp` polar array, `gc` circular array, `gw` array along a path (wire), `g.` array on points |
+
+**TechDraw**: `<leader>w` and
+
+| Keys | Tool |
+|---|---|
+| directly | `p` new page, `P` new page from a template, `v` view, `g` projection group, `b` broken view, `a` image of the active 3D view, `s` section view, `S` complex section view, `z` detail view (zoom), `D` view of a Draft object, `x` spreadsheet view (cells), `c` clip group, `i` image, `y` symbol, `o` balloon, `h` hatch, `H` geometric hatch, `t` text, `T` rich text, `l` leader line, `L` cosmetic line, `k` cosmetic vertex (mark), `w` weld symbol, `f` surface finish, `F` hole or shaft fit, `r` redraw page, `V` view frames on or off, `e` export as SVG, `E` export as DXF |
+| `d` dimension | `dd` dimension that fits the selection, `dl` length dimension, `dh` horizontal dimension, `dv` vertical dimension, `dr` radius dimension, `do` diameter dimension, `da` angle dimension, `d3` angle dimension from 3 points, `dA` area dimension |
+| `m` centre line | `mf` centre line of a face, `ml` centre line between 2 lines, `mp` centre line between 2 points |
+
+**View**: `<leader>v` and
+
+| Keys | Tool |
+|---|---|
+| directly | `a` fit all, `s` fit the selection, `i` isometric, `h` home, `f` front, `b` back (rear), `t` top, `u` from under (bottom), `l` left, `r` right, `n` normal to the selection, `p` perspective camera, `o` orthographic camera, `c` clipping plane, `m` measure |
+
+- The tool's workbench is activated first, and the selection is kept. The view keys change no workbench.
+- If a sketch is open, it is closed with its changes, and the tool starts with it. A new sketch does not use the open one.
+- Another open tool is cancelled, or stays with `:set noautocancel`, as in a search. The view keys leave a sketch or tool open. An active assembly stays active.
+- If FreeCAD does not allow a tool, the status bar says what it needs, e.g. "Cut needs two selected shapes". It also says so if this version of FreeCAD lacks the tool. Tools that FreeCAD starts without a selection, such as Pad, ask for it in their own dialog.
+- Every tool is an action for the config file: `fc.partdesign_pad`, `fc.part_cut`, `fc.assembly_fixed`, `fc.draft_line`, `fc.techdraw_page`, `fc.view_front`. `TOOLS` in `keys.py` lists them. Mapping a group's first keys alone, e.g. `<leader>p`, hides that whole group.
+- Everything else is in `<leader>sc`.
 
 ### Command line
 
@@ -177,6 +243,23 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 
 An option in the config file wins over a stored `:set` value at startup and on `:source`. `:set` still changes it until then.
 
+#### Keys page
+
+*Edit > Preferences > Vim Bindings > Keys* lists every action with its panel, mode and key, and where the key comes from: `default`, `init.py` or `changed here`. It is for people who do not want to write an `init.py`. Actions without a key are listed, too. A search field filters the list.
+
+- *Change...* gives the action another key, *Add...* one more, and *Remove* takes the key away. *Reset* undoes what was changed here for one key, *Reset all* for all of them; the defaults and the keys from `init.py` then apply again.
+- A new key is recorded by pressing it, also as a sequence such as `Space p p`. Every key counts, also Esc, Enter and Tab, and neither the addon nor FreeCAD acts on it. A click on a button finishes or cancels; so do Alt+U and Alt+C, because a mapping cannot have Alt.
+- *Add...* also asks for the mode, and whether the key works in only one of the action's panels.
+- A warning says if the key is used already, starts a longer key or starts with a shorter one, or if FreeCAD keeps it in the 3D view. It can still be used. As in the config file, a key takes a FreeCAD shortcut in the 3D view only if it was added for that panel alone.
+- Changes work after *Apply* or *OK*, without a restart. *Cancel* discards them.
+
+**Together with `init.py`**
+- The changes are stored in FreeCAD's settings. The addon never writes to `init.py`.
+- If both set the same key, the later change wins. The time of each change is compared with the time `init.py` was last saved. So saving `init.py` again, or restoring it from a backup, makes all its keys the later ones.
+- Changes from the page survive `:source`, and count like mappings from the config file.
+- A key that runs a Python function from `init.py` can only be removed on the page.
+- A stored change that is broken, or whose action no longer exists, is reported and skipped. It never keeps the addon from starting.
+
 ## Decisions
 
 | Date | Decision | Reason |
@@ -188,7 +271,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | Ctrl+hjkl stays next to Ctrl+w | It works in insert mode, and Ctrl+W may close the window on Linux. |
 | 2026-12-30 | The config file is Python with nvim's names, not Lua | FreeCAD has no Lua, and the addon should have no dependencies. Python keeps the nvim style, loops and functions. |
 | 2026-12-30 | The config file can name the panels `list`, `text`, `picker` and `cmdline` | Otherwise their keys could not be moved. |
-| 2026-12-30 | `\` and `Space t` toggle panels | Same as Neo-tree and the "[T]oggle" group in kickstart.nvim. |
+| 2026-12-30 | `<leader>e` and `<leader>t` toggle panels | `\` is the leader. `<leader>e` is the file explorer in many nvim setups, and `<leader>t` the "[T]oggle" group in kickstart.nvim. |
 | 2026-12-30 | Enter expands or collapses in the tree, `o` opens | Enter is for moving through the tree, `o` for opening. |
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
 

@@ -4,7 +4,7 @@
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimui
+from . import vimpaste, vimui
 
 Qt = QtCore.Qt
 QItemSelectionModel = QtCore.QItemSelectionModel
@@ -186,6 +186,8 @@ class TreeKeys(QtCore.QObject):
         elif k == "r":
             self.stop()
             self.edit(view, index)
+        elif k == "enter":
+            self.toggle(view, index)
         elif k == "o":
             self.stop()
             view.setCurrentIndex(index)
@@ -198,9 +200,37 @@ class TreeKeys(QtCore.QObject):
             # later, because a command may open a dialog
             QtCore.QTimer.singleShot(0, lambda: self.run(view, k))
 
+    def toggle(self, view, index):
+        """Expand or collapse the item; the cursor stays on it."""
+        if not view.model().hasChildren(index):
+            return
+        view.setExpanded(index, not view.isExpanded(index))
+        if view is self.view:
+            start = QtCore.QModelIndex(self.anchor)
+            while start.isValid() and start != index:
+                start = start.parent()
+            if start.isValid():  # the range began inside the item
+                self.anchor = QtCore.QPersistentModelIndex(index)
+            self.goto(view, index)
+
+    def run(self, view, k):
+        if k != "p":
+            Gui.runCommand(COMMANDS[k])
+        elif vimpaste.paste():
+            # the tree shows a new selection a moment later
+            QtCore.QTimer.singleShot(200, lambda: self.to_selection(view))
+
     @staticmethod
-    def run(_view, k):
-        Gui.runCommand(COMMANDS[k])
+    def to_selection(view):
+        """Put the cursor on the last selected item."""
+        try:
+            model = view.selectionModel()
+            rows = model.selectedRows()
+            if rows and not model.isSelected(view.currentIndex()):
+                last = max(rows, key=lambda i: view.visualRect(i).top())
+                model.setCurrentIndex(last, QItemSelectionModel.NoUpdate)
+        except RuntimeError:
+            pass  # the tree is gone
 
     @staticmethod
     def cut():

@@ -12,9 +12,17 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - A config file for keys and options, with `:config` and `:source`.
 - `Ctrl+q` leaves a sketch or cancels a tool, on Windows. `fc.leave_editing` maps it elsewhere.
 - `Enter` in an object search opens the object, and `Shift+Enter` shows it in the tree. `:set noautocancel` keeps an open tool.
+- Search results are a table: name first, details in aligned, dimmer columns. The matching letters have the complementary colour of the accent colour.
+- Find a formula by fuzzy search: `<leader>se` in the open sketch, `<leader>sE` in the whole document.
+- `<leader>e` goes to the selection in the tree, or hides the Model panel. `<leader>tt`, `tc`, `tr` and `ts` show or hide Tasks, Python console, Report view and Selection view.
+- `p` in the tree pastes next to the selected object, in the same folder, part or body.
+- `Enter` in the tree expands and collapses; `o` opens.
+- Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
+- A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- The file search opens IGES files, and DXF files without a settings dialog.
 - After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet, also on a slow computer.
 - While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
 - `/` in the tree keeps the focus while you type.

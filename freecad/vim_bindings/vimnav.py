@@ -18,8 +18,10 @@ from . import (
     keys,
     vimcmd,
     vimconfig,
+    vimformula,
     vimline,
     vimmacro,
+    vimpanels,
     vimpick,
     vimsheet,
     vimtasks,
@@ -51,11 +53,12 @@ def leave_editing():
 
 
 def make_room(obj):
-    """Before a search opens obj: close the open sketch or tool. False if it stays."""
+    """Before a search opens obj, or a tool starts (None): close the open sketch
+    or tool. False if it stays."""
     if not tool_open():
         return True
     editing = getattr(Gui.activeDocument().getInEdit(), "Object", None)
-    if editing is obj:
+    if obj is not None and editing is obj:
         vimui.message("%s is open already" % obj.Label)
         return False
     name = editing.Label if editing is not None else "The tool"
@@ -73,6 +76,46 @@ def make_room(obj):
     return True
 
 
+def start_tool(tool):
+    """Start a tool of FreeCAD from any workbench. An open sketch is closed first,
+    and the tool uses it."""
+    title = tool.title[0].upper() + tool.title[1:]
+    if tool.workbench and tool.workbench not in Gui.listWorkbenches():
+        vimui.message("%s: this FreeCAD has no %s" % (title, tool.workbench), 5000)
+        return
+    doc = Gui.activeDocument()
+    # an active assembly has no dialog and stays, because its tools need it
+    if tool.workbench and doc and Gui.Control.activeDialog():
+        editing = getattr(doc.getInEdit(), "Object", None)
+        # asked before, because Cancel deletes a new object
+        sketch = editing is not None and editing.TypeId.startswith("Sketcher")
+        if not make_room(None) and Gui.Control.activeDialog():
+            return
+        if sketch:
+            Gui.Selection.clearSelection()
+            if not tool.command.endswith("NewSketch"):  # it would be attached to it
+                Gui.Selection.addSelection(editing)
+
+    def start(tries=10):
+        if tool.workbench and Gui.activeWorkbench().name() != tool.workbench:
+            Gui.activateWorkbench(tool.workbench)
+        command = Gui.Command.get(tool.command)
+        if command is None:
+            vimui.message("%s: this FreeCAD has no %s" % (title, tool.command), 5000)
+        elif command.isActive():
+            Gui.runCommand(tool.command, tool.item)
+        elif App.ActiveDocument is None:
+            vimui.message("%s: open a document first" % title, 5000)
+        elif tries:  # FreeCAD may still be closing the sketch or tool
+            QtCore.QTimer.singleShot(50, lambda: start(tries - 1))
+        elif tool.needs:
+            vimui.message("%s needs %s" % (title, tool.needs), 5000)
+        else:
+            vimui.message("%s is not available here" % title, 5000)
+
+    QtCore.QTimer.singleShot(0, start)
+
+
 RUN = {  # what the actions without a code do
     "command_line": vimcmd.open_line,
     "save_close": vimcmd.close_saved,
@@ -88,6 +131,8 @@ RUN = {  # what the actions without a code do
     "recent_files": vimpick.pick_recent,
     "objects_everywhere": vimpick.pick_object_everywhere,
     "same_name": vimpick.pick_same_name,
+    "formulas_sketch": vimformula.pick_in_sketch,
+    "formulas": vimformula.pick_in_document,
     "commands": vimpick.pick_command,
     "keys": vimpick.pick_keys,
     "resume": vimpick.resume,
@@ -96,9 +141,14 @@ RUN = {  # what the actions without a code do
 for _slot in vimmacro.SLOTS:
     RUN["macro_run_" + _slot] = lambda n=_slot: vimmacro.run(n)
     RUN["macro_assign_" + _slot] = lambda n=_slot: vimmacro.assign(n)
+for _name, _tool in keys.TOOLS.items():
+    RUN[_name] = lambda tool=_tool: start_tool(tool)
+for _name in vimpanels.DOCKS:
+    if _name not in RUN:
+        RUN[_name] = lambda n=_name: vimpanels.toggle(n, _filter.focus_view)
 for _name, _function in RUN.items():
     keys.ACTIONS[_name].run = _function
-AT_ONCE = ("toggle_tree", "toggle_visibility")  # open no dialog
+AT_ONCE = ("toggle_visibility", *vimpanels.DOCKS)  # open no dialog
 
 
 def is_editing():
@@ -247,6 +297,9 @@ class NavFilter(QtCore.QObject):
             return
         for w in chain:  # a closed rename field: its list instead
             try:
+                if not vimpanels.on_screen(w):
+                    self.focus_view()
+                    return
                 if w.isVisible() and w.isEnabled() and w.focusPolicy() != Qt.NoFocus:
                     if w is not focus:
                         w.setFocus(Qt.OtherFocusReason)
@@ -387,7 +440,7 @@ class NavFilter(QtCore.QObject):
 
         a, best = rect(here[1]), None
         for panel in panels:
-            if panel is here or panel[2] is None:
+            if panel is here or panel[2] is None or not vimpanels.on_screen(panel[1]):
                 continue
             b = rect(panel[1])
             dx = b.center().x() - a.center().x()
@@ -421,6 +474,13 @@ class NavFilter(QtCore.QObject):
         self.show_mode()
         return True
 
+    def focus_view(self):
+        """To the 3D view, or whatever is open in its place."""
+        mdi = Gui.getMainWindow().centralWidget()
+        view = next((target for name, _, target in _panels() if name == "View"), mdi)
+        view.setFocus(Qt.OtherFocusReason)
+        self.chosen(view)
+
     def in_tasks(self, w):
         return vimtasks.panel_of(w) is not None
 
@@ -453,17 +513,39 @@ class NavFilter(QtCore.QObject):
                 about = found.desc or found.name
                 if found.name.startswith("macro_"):
                     about = vimmacro.title(found.name[-1])
+                elif found.name in keys.TOOLS and about == found.action.desc:
+                    about = keys.TOOLS[found.name].title  # the group is known here
                 found = about
             rows.append((show((key,)), found))
         vimui.which_key(rows)
 
     def toggle_tree(self, w):
-        """Like Neotree reveal: to the selected object, and back again."""
+        """Like a file explorer: to the selected object, or hide the panel."""
         if vimtree.is_tree(w):
-            if App.ActiveDocument is not None:
-                vimpick.focus_view(App.ActiveDocument.Name)
-        else:
-            vimpick.reveal_in_tree()
+            self.tree.stop()
+            vimpanels.hide(vimpanels.dock_of(w), self.focus_view)
+            return
+        view = vimpick.tree_view()
+        if view is None or not vimpanels.on_screen(view):
+            dock = vimpanels.find("toggle_tree")
+            if dock is None:
+                return
+            vimpanels.show(dock)
+            before = self.acted
+
+            def again():
+                view = vimpick.tree_view()
+                if view is None or not vimpanels.on_screen(view):
+                    return
+                if QtGui.QApplication.focusWidget() is not view and self.acted in (before, view):
+                    vimpick.reveal_in_tree()
+
+            # an overlay panel appears late, and loses the focus as it unfolds
+            for delay in (100, 300, 500):
+                QtCore.QTimer.singleShot(delay, again)
+            if vimpick.tree_view() is None:
+                return
+        vimpick.reveal_in_tree()
 
     def toggle_visibility(self):
         w = QtGui.QApplication.focusWidget()
