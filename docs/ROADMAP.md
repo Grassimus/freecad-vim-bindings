@@ -48,14 +48,14 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ## 0.2.0
 
-### 10. Find references in a sketch
-`/` opens a small popup with a fuzzy search while a sketch or a similar tool is open. No FreeCAD 1.1.1 shortcut uses `/` in the workbenches we test.
-- [ ] One search lists everything that has a name, for example named constraints.
-- [ ] A second search lists everything that contains named things, for example sketches with named constraints and spreadsheets with aliases. Agree on its key.
-- [ ] Agree on which other tools count as similar, for example choosing a face or an edge for Pad.
-- [ ] The current match is highlighted in the 3D view, Enter selects it, and Esc restores the selection from before.
-- [ ] The popup leaves the sketch open and most of the view visible.
-- [ ] All other letters still belong to FreeCAD, and the shortcut comparison passes.
+### 10. Find formulas
+For when you roughly remember a formula, but not exactly or not where it is. Two fuzzy searches in a small popup, on leader keys, so that they also work while a sketch is open.
+- [ ] Agree on the keys. `<leader>sf` already finds files.
+- [ ] **In this sketch:** lists the constraints of the open sketch with name, formula and value. Enter selects the constraint and shows it in the 3D view.
+- [ ] **In the whole document:** lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter goes to the object or cell.
+- [ ] Typing matches the formula, the name and the object, for example `width / 2`, `Sheet.width` or `Pad Length`.
+- [ ] Constraints and cells that have a name but no formula are listed, too.
+- [ ] The search in a sketch leaves the sketch open, and Esc restores the selection and the focus from before.
 
 ### 11. Key editor in the settings
 A page in FreeCAD's preferences that lists every key and can change it, for people who do not want to write an `init.py`.
