@@ -25,13 +25,6 @@ SPEC: "Tree and properties".
 - [ ] One `u` undoes the paste and the move together.
 - [ ] Cut and paste works the same way, and a GUI test covers each case.
 
-### 6. Border around selected spreadsheet cells
-The selection is a background colour today. Cells with an alias have a background too, and in some themes it is the same colour.
-- [ ] Selected cells get a border in the accent colour, and keep their own background.
-- [ ] A range from `v` or `V` gets one border around all of it.
-- [ ] The border follows scrolling and zooming.
-- [ ] A GUI test checks the pixels of a selected cell with an alias.
-
 ### 7. Check Catppuccin and other themes
 Highlights were tested with the default theme and an imitation of a dark one, not the real Catppuccin.
 - [ ] Focus ring, task cursor and visual mode are readable in Catppuccin Mocha and Latte.
