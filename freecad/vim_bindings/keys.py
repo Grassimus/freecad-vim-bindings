@@ -19,7 +19,11 @@ _ACTIONS = [
     ("save_close", "save and close", None, None),
     ("discard_close", "close without saving", None, None),
     ("leave_editing", "leave the sketch, or cancel the tool", None, None),
-    ("toggle_tree", "jump to the selection in the tree, and back", None, None),
+    ("toggle_tree", "go to the selection in the tree, or hide the tree", None, None),
+    ("toggle_tasks", "tasks", None, None),
+    ("toggle_python", "Python console", None, None),
+    ("toggle_report", "report view", None, None),
+    ("toggle_selection", "selection view", None, None),
     (
         "toggle_visibility",
         "show or hide the selection",
@@ -186,6 +190,11 @@ DEFAULTS = [
     ("help", "nv", "<leader>sh"),
     ("resume", "nv", "<leader>sr"),
     ("searches", "nv", "<leader>ss"),
+    ("toggle_tree", "nv", "<leader>e"),
+    ("toggle_tasks", "nv", "<leader>tt"),
+    ("toggle_python", "nv", "<leader>tc"),
+    ("toggle_report", "nv", "<leader>tr"),
+    ("toggle_selection", "nv", "<leader>ts"),
     ("save_close", "nv", "ZZ"),
     ("discard_close", "nv", "ZQ"),
     *(("macro_run_" + s, "nv", "<leader>m" + s) for s in SLOTS),
@@ -346,13 +355,13 @@ if os.name == "nt":  # elsewhere, Ctrl+Q usually quits the program
 # modes in which the config file may use an action, besides those of DEFAULTS
 OTHER_MODES = {
     "leave_editing": "niv",
-    "toggle_tree": "nv",
     "toggle_visibility": "nv",
     "tree_delete": "nv",
     "picker_close": "i",
 }
 GROUPS = {
     "<leader>s": "search ...",
+    "<leader>t": "toggle ...",
     "<leader>m": "run macro ...",
     "<leader>M": "assign macro ...",
 }

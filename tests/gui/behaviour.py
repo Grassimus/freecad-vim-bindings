@@ -17,7 +17,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import vimcmd, vimconfig, vimmacro, vimnav, vimpick, vimsheet, vimui  # noqa: E402
+from freecad.vim_bindings import (
+    vimcmd,
+    vimconfig,
+    vimmacro,
+    vimnav,
+    vimpanels,
+    vimpick,
+    vimsheet,
+    vimui,
+)  # noqa: E402
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
@@ -316,17 +325,195 @@ def test_tree_cut_and_paste():
     equal([o.Label for o in doc.Objects], ["A", "B"])
 
 
-def test_to_the_tree_and_back():
+def panel(name):
+    return main.findChild(QtGui.QDockWidget, name)
+
+
+def shown(name):
+    return vimpanels.seen(panel(name))
+
+
+def show_panels():
+    """The panels as they are after FreeCAD's start."""
+    for name in ("Model", "Tasks"):
+        if not shown(name):
+            vimpanels.show(panel(name))
+    for name in ("Python console", "Report view", "Selection view"):
+        panel(name).hide()
+    wait(400)
+
+
+PANELS = (
+    ("toggle_tasks", "Tasks"),
+    ("toggle_python", "Python console"),
+    ("toggle_report", "Report view"),
+    ("toggle_selection", "Selection view"),
+)
+
+
+def test_toggle_the_model_panel():
+    doc = pad_document()
+    show_panels()
+    try:
+        for sketch in (False, True):
+            if sketch:
+                Gui.ActiveDocument.setEdit(doc.S.Name)
+                wait(900)
+            view_3d().setFocus()
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection("T", "Pad")
+            wait(300)
+            for _ in range(2):  # visible, then hidden
+                keys(key("toggle_tree"), 60)
+                wait(500)
+                equal((sketch, shown("Model"), focus()), (sketch, True, "TreeWidget"))
+                equal(current_item(), "Pad")
+                keys(key("toggle_tree"), 60)
+                wait(500)
+                equal((sketch, shown("Model")), (sketch, False))
+                equal((sketch, focus()), (sketch, "View3DInventorViewer"))
+            equal(edited(), "S" if sketch else None)
+    finally:
+        show_panels()
+
+
+def test_toggle_each_panel_keeps_the_focus():
+    doc = pad_document()
+    show_panels()
+    try:
+        for place in ("view", "tree", "sketch"):
+            if place == "sketch":
+                Gui.ActiveDocument.setEdit(doc.S.Name)
+                wait(900)
+            if place == "tree":
+                tree_at("Pad")
+            else:
+                view_3d().setFocus()
+                wait(100)
+            before = app.focusWidget()
+            for action, name in PANELS:
+                old = shown(name)
+                for expected in (not old, old):
+                    keys(key(action), 60)
+                    wait(500)
+                    equal((place, name, shown(name)), (place, name, expected))
+                    equal((place, name, app.focusWidget() is before), (place, name, True))
+            equal(edited(), "S" if place == "sketch" else None)
+    finally:
+        show_panels()
+
+
+def test_toggle_tasks_while_a_tool_is_open():
+    doc = pad_document()
+    show_panels()
+    try:
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        equal(vimpanels.dock_of(app.focusWidget()), panel("Tasks"))
+        keys("^a7", 60)
+        keys_module.ACTIONS["toggle_tasks"]()  # from the length field
+        wait(1500)
+        equal((shown("Tasks"), focus(), edited()), (False, "View3DInventorViewer", "Pad"))
+        keys(key("toggle_tasks"), 60)
+        wait(700)
+        equal((shown("Tasks"), focus(), edited()), (True, "View3DInventorViewer", "Pad"))
+        close_tool("Ok")
+        equal((edited(), doc.Pad.Length.Value), (None, 7))
+        # a tool that opens shows the panel again
+        keys_module.ACTIONS["toggle_tasks"]()
+        wait(500)
+        equal(shown("Tasks"), False)
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        equal((edited(), shown("Tasks")), ("Pad", True))
+        # the tree is hidden when the tool closes: the focus cannot return there
+        vimpanels.hide(panel("Model"), vimnav._filter.focus_view)
+        wait(300)
+        close_tool("Cancel")
+        wait(600)
+        equal((shown("Model"), focus()), (False, "View3DInventorViewer"))
+    finally:
+        show_panels()
+
+
+def test_toggle_panels_tabbed_or_floating():
     document("A")
-    view_3d().setFocus()
-    Gui.Selection.addSelection("T", "A")
-    wait(200)
-    keys_module.ACTIONS["toggle_tree"]()
-    wait(100)
-    equal(focus(), "TreeWidget")
-    keys_module.ACTIONS["toggle_tree"]()
-    wait(100)
-    equal(focus(), "View3DInventorViewer")
+    show_panels()
+    model, report = panel("Model"), panel("Report view")
+    try:
+        report.show()
+        main.tabifyDockWidget(model, report)
+        report.raise_()
+        wait(400)
+        view_3d().setFocus()
+        equal((shown("Model"), shown("Report view")), (False, True))
+        Gui.Selection.addSelection("T", "A")
+        wait(200)
+        keys(key("toggle_tree"), 60)  # behind a tab: to the front
+        wait(500)
+        equal((shown("Model"), shown("Report view"), focus()), (True, False, "TreeWidget"))
+        keys(key("toggle_report"), 60)
+        wait(500)
+        equal((shown("Model"), shown("Report view")), (False, True))
+        equal(focus(), "View3DInventorViewer")
+        report.setFloating(True)
+        wait(400)
+        for expected in (False, True):
+            keys(key("toggle_report"), 60)
+            wait(500)
+            equal((shown("Report view"), focus()), (expected, "View3DInventorViewer"))
+    finally:
+        report.setFloating(False)
+        main.addDockWidget(QtCore.Qt.BottomDockWidgetArea, report)
+        show_panels()
+
+
+def test_toggle_panels_in_overlay_mode():
+    document("A")
+    show_panels()
+    try:
+        for _ in range(3):
+            if vimpanels.in_overlay(panel("Model")):
+                break
+            Gui.runCommand("Std_DockOverlayAll", 0)
+            wait(1200)
+        equal(vimpanels.in_overlay(panel("Model")), True)
+        view_3d().setFocus()
+        wait(100)
+        for action, name in PANELS:
+            old = shown(name)
+            for expected in (not old, old):
+                keys(key(action), 60)
+                wait(900)
+                equal((name, shown(name)), (name, expected))
+                equal((name, focus()), (name, "View3DInventorViewer"))
+        Gui.Selection.addSelection("T", "A")
+        wait(200)
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (False, "View3DInventorViewer"))
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+        # folded by FreeCAD's own menu, next to another panel
+        if not shown("Selection view"):
+            keys(key("toggle_selection"), 60)
+            wait(900)
+        view_3d().setFocus()
+        panel("Model").toggleViewAction().trigger()
+        wait(900)
+        equal(shown("Model"), False)
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+    finally:
+        if vimpanels.in_overlay(panel("Model")):
+            Gui.runCommand("Std_DockOverlayAll", 0)
+            wait(1200)
+        show_panels()
 
 
 def close_next_dialog(tries=100):
