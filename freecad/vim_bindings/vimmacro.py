@@ -127,7 +127,7 @@ def command(arg, bang):
     text = text.strip()
     if not slot:
         picker = vimpick.Picker("Macros", run)
-        picker.rows = [("%s   %s" % (s, title(s)), "", s) for s in SLOTS]
+        picker.rows = [("%s\t%s" % (s, title(s)), "", s) for s in SLOTS]
         picker.refresh()
         picker.show()
         picker.prompt.setFocus()

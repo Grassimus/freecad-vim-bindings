@@ -10,6 +10,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
+import Sketcher
 from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
@@ -22,6 +23,8 @@ from freecad.vim_bindings import (
     vimconfig,
     vimmacro,
     vimnav,
+    vimpanels,
+    vimpaste,
     vimpick,
     vimprefs,
     vimsheet,
@@ -307,6 +310,33 @@ def test_tree_first_last_and_delete():
     equal(sorted(o.Name for o in doc.Objects), ["A", "B", "C"])
 
 
+def test_enter_expands_and_collapses_in_the_tree():
+    doc = document("A")
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    for name in ("One", "Two"):
+        group.addObject(doc.addObject("Part::Box", name))
+    doc.recompute()
+    wait(500)
+    toggle = key("tree_toggle")
+    tree = tree_at("Group")
+    item = tree.currentItem()
+    item.setExpanded(False)
+    for expanded in (True, False, True):
+        keys(toggle, 200)
+        equal((item.isExpanded(), current_item(), focus()), (expanded, "Group", "TreeWidget"))
+    keys(key("tree_rename") + "New\r", 300)
+    equal((group.Label, item.isExpanded(), focus()), ("New", True, "TreeWidget"))
+    keys(key("tree_down") + toggle, 400)  # nothing to expand, and nothing opens
+    equal((current_item(), selected(), focus()), ("One", ["One"], "TreeWidget"))
+    equal((Gui.ActiveDocument.getInEdit(), Gui.Control.activeDialog()), (None, False))
+    # in visual mode, with the start of the range inside the item that collapses
+    keys(key("tree_visual") + key("tree_up", "v") + key("tree_toggle", "v"), 200)
+    equal((item.isExpanded(), vimnav._filter.tree.view is tree), (False, True))
+    equal(selected(), ["Group"])
+    keys(key("tree_up", "v"), 200)
+    equal(selected(), ["A", "Group"])
+
+
 def test_tree_next_match():
     document("Lid", "Gear", "Gear2")
     tree_at("Lid")
@@ -314,6 +344,132 @@ def test_tree_next_match():
     for typed, item in (("n", "Gear"), ("n", "Gear2"), ("N", "Gear"), ("nn", "Gear")):
         keys(typed, 60)
         equal((typed, current_item()), (typed, item))
+
+
+def yank(label):
+    """Copy an object with the tree's key, and accept FreeCAD's question about what it needs."""
+    tree_at(label)
+    wait(300)  # FreeCAD enables its commands a moment after the selection
+
+    def accept(left=40):
+        if dialog():
+            dialog().accept()
+        elif left:
+            QtCore.QTimer.singleShot(50, lambda: accept(left - 1))
+
+    accept()
+    keys(key("tree_copy"), 100)
+    wait(2200)
+
+
+def put(label):
+    tree_at(label)
+    wait(300)
+    keys(key("tree_paste"), 100)
+    wait(700)
+
+
+def names(container):
+    return [o.Name for o in container.Group]
+
+
+def test_paste_next_to_the_selected_object():
+    doc = document("A")
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    part = doc.addObject("App::Part", "Part")
+    for name in ("One", "Two"):
+        group.addObject(doc.addObject("Part::Box", "G" + name))
+        part.addObject(doc.addObject("Part::Box", "P" + name))
+    doc.recompute()
+    yank("A")
+    for target, container, expected in (
+        ("GOne", group, ["GOne", "A001", "GTwo"]),
+        ("Group", group, ["GOne", "GTwo", "A001"]),
+        ("POne", part, ["POne", "A001", "PTwo"]),
+        ("Part", part, ["POne", "PTwo", "A001"]),
+    ):
+        steps, before = doc.UndoCount, names(container)
+        put(target)
+        equal((target, names(container)), (target, expected))
+        equal((selected(), current_item(), focus()), (["A001"], "A001", "TreeWidget"))
+        equal(doc.UndoCount, steps + 1)
+        keys(key("tree_undo"), 400)
+        equal((names(container), doc.getObject("A001")), (before, None))
+    put("A")  # not in any container
+    equal((names(group), names(part)), (["GOne", "GTwo"], ["POne", "PTwo"]))
+    equal(selected(), ["A001"])
+
+
+def test_paste_after_cut():
+    doc = document()
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    for name in "ABC":
+        group.addObject(doc.addObject("Part::Box", name))
+    doc.recompute()
+    wait(500)  # until the tree shows them
+    tree_at("C")
+    wait(300)
+    keys(key("tree_cut"), 600)
+    equal(names(group), ["A", "B"])
+    keys(key("tree_paste"), 800)  # FreeCAD selected B
+    equal((names(group), selected()), (["A", "B", "C"], ["C"]))
+    tree_at("C")
+    wait(300)
+    keys(key("tree_cut"), 600)
+    put("A")
+    equal((names(group), selected()), (["A", "C", "B"], ["C"]))
+
+
+def body_with_pads(doc, name, *centres):
+    body = doc.addObject("PartDesign::Body", name)
+    for n, x in enumerate(centres, 1):
+        sketch = body.newObject("Sketcher::SketchObject", "%sSketch%d" % (name, n))
+        sketch.addGeometry(Part.Circle(App.Vector(x, 0, 0), App.Vector(0, 0, 1), 5))
+        pad = body.newObject("PartDesign::Pad", "%sPad%d" % (name, n))
+        pad.Profile, pad.Length = sketch, 5
+    doc.recompute()
+    wait(500)  # until the tree shows them
+    return body
+
+
+def test_paste_in_a_body():
+    doc = document()
+    body = body_with_pads(doc, "B", 0, 3)
+    old = names(body)
+    yank("BPad1")
+    for target, at, tip in (("BPad1", 2, "BPad2"), ("BPad2", 4, None), ("B", 4, None)):
+        steps = doc.UndoCount
+        put(target)
+        copy = Gui.Selection.getSelection()[0]
+        equal((target, copy.TypeId), (target, "PartDesign::Pad"))
+        sketch = copy.Profile[0].Name
+        equal(sketch in old, False)
+        equal((target, names(body)), (target, old[:at] + [sketch, copy.Name] + old[at:]))
+        equal((target, body.Tip.Name), (target, tip or copy.Name))
+        equal(copy.BaseFeature.Name, old[at - 1])
+        equal([o.Name for o in doc.Objects if not o.isValid()], [])
+        equal(doc.UndoCount, steps + 1)
+        keys(key("tree_undo"), 500)
+        equal((names(body), body.Tip.Name), (old, "BPad2"))
+        equal(doc.BPad2.BaseFeature.Name, "BPad1")
+
+
+def test_paste_never_breaks_a_body():
+    doc = document()
+    body = body_with_pads(doc, "B", 0)
+    body_with_pads(doc, "Far", 100)
+    body.AllowCompound = False  # so that a second solid is an error
+    doc.recompute()
+    wait(500)
+    yank("FarPad1")
+    steps = doc.UndoCount
+    put("BPad1")
+    equal((names(body), body.Tip.Name), (["BSketch1", "BPad1"], "BPad1"))
+    equal(body.isValid() and doc.BPad1.isValid(), True)
+    equal(vimpaste._command.failed, True)
+    copy = Gui.Selection.getSelection()[0]
+    equal((copy.TypeId, copy.getParentGeoFeatureGroup()), ("PartDesign::Pad", None))
+    equal(doc.UndoCount, steps + 1)
 
 
 def test_tree_cut_and_paste():
@@ -326,17 +482,195 @@ def test_tree_cut_and_paste():
     equal([o.Label for o in doc.Objects], ["A", "B"])
 
 
-def test_to_the_tree_and_back():
+def panel(name):
+    return main.findChild(QtGui.QDockWidget, name)
+
+
+def shown(name):
+    return vimpanels.seen(panel(name))
+
+
+def show_panels():
+    """The panels as they are after FreeCAD's start."""
+    for name in ("Model", "Tasks"):
+        if not shown(name):
+            vimpanels.show(panel(name))
+    for name in ("Python console", "Report view", "Selection view"):
+        panel(name).hide()
+    wait(400)
+
+
+PANELS = (
+    ("toggle_tasks", "Tasks"),
+    ("toggle_python", "Python console"),
+    ("toggle_report", "Report view"),
+    ("toggle_selection", "Selection view"),
+)
+
+
+def test_toggle_the_model_panel():
+    doc = pad_document()
+    show_panels()
+    try:
+        for sketch in (False, True):
+            if sketch:
+                Gui.ActiveDocument.setEdit(doc.S.Name)
+                wait(900)
+            view_3d().setFocus()
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection("T", "Pad")
+            wait(300)
+            for _ in range(2):  # visible, then hidden
+                keys(key("toggle_tree"), 60)
+                wait(500)
+                equal((sketch, shown("Model"), focus()), (sketch, True, "TreeWidget"))
+                equal(current_item(), "Pad")
+                keys(key("toggle_tree"), 60)
+                wait(500)
+                equal((sketch, shown("Model")), (sketch, False))
+                equal((sketch, focus()), (sketch, "View3DInventorViewer"))
+            equal(edited(), "S" if sketch else None)
+    finally:
+        show_panels()
+
+
+def test_toggle_each_panel_keeps_the_focus():
+    doc = pad_document()
+    show_panels()
+    try:
+        for place in ("view", "tree", "sketch"):
+            if place == "sketch":
+                Gui.ActiveDocument.setEdit(doc.S.Name)
+                wait(900)
+            if place == "tree":
+                tree_at("Pad")
+            else:
+                view_3d().setFocus()
+                wait(100)
+            before = app.focusWidget()
+            for action, name in PANELS:
+                old = shown(name)
+                for expected in (not old, old):
+                    keys(key(action), 60)
+                    wait(500)
+                    equal((place, name, shown(name)), (place, name, expected))
+                    equal((place, name, app.focusWidget() is before), (place, name, True))
+            equal(edited(), "S" if place == "sketch" else None)
+    finally:
+        show_panels()
+
+
+def test_toggle_tasks_while_a_tool_is_open():
+    doc = pad_document()
+    show_panels()
+    try:
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        equal(vimpanels.dock_of(app.focusWidget()), panel("Tasks"))
+        keys("^a7", 60)
+        keys_module.ACTIONS["toggle_tasks"]()  # from the length field
+        wait(1500)
+        equal((shown("Tasks"), focus(), edited()), (False, "View3DInventorViewer", "Pad"))
+        keys(key("toggle_tasks"), 60)
+        wait(700)
+        equal((shown("Tasks"), focus(), edited()), (True, "View3DInventorViewer", "Pad"))
+        close_tool("Ok")
+        equal((edited(), doc.Pad.Length.Value), (None, 7))
+        # a tool that opens shows the panel again
+        keys_module.ACTIONS["toggle_tasks"]()
+        wait(500)
+        equal(shown("Tasks"), False)
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        equal((edited(), shown("Tasks")), ("Pad", True))
+        # the tree is hidden when the tool closes: the focus cannot return there
+        vimpanels.hide(panel("Model"), vimnav._filter.focus_view)
+        wait(300)
+        close_tool("Cancel")
+        wait(600)
+        equal((shown("Model"), focus()), (False, "View3DInventorViewer"))
+    finally:
+        show_panels()
+
+
+def test_toggle_panels_tabbed_or_floating():
     document("A")
-    view_3d().setFocus()
-    Gui.Selection.addSelection("T", "A")
-    wait(200)
-    keys_module.ACTIONS["toggle_tree"]()
-    wait(100)
-    equal(focus(), "TreeWidget")
-    keys_module.ACTIONS["toggle_tree"]()
-    wait(100)
-    equal(focus(), "View3DInventorViewer")
+    show_panels()
+    model, report = panel("Model"), panel("Report view")
+    try:
+        report.show()
+        main.tabifyDockWidget(model, report)
+        report.raise_()
+        wait(400)
+        view_3d().setFocus()
+        equal((shown("Model"), shown("Report view")), (False, True))
+        Gui.Selection.addSelection("T", "A")
+        wait(200)
+        keys(key("toggle_tree"), 60)  # behind a tab: to the front
+        wait(500)
+        equal((shown("Model"), shown("Report view"), focus()), (True, False, "TreeWidget"))
+        keys(key("toggle_report"), 60)
+        wait(500)
+        equal((shown("Model"), shown("Report view")), (False, True))
+        equal(focus(), "View3DInventorViewer")
+        report.setFloating(True)
+        wait(400)
+        for expected in (False, True):
+            keys(key("toggle_report"), 60)
+            wait(500)
+            equal((shown("Report view"), focus()), (expected, "View3DInventorViewer"))
+    finally:
+        report.setFloating(False)
+        main.addDockWidget(QtCore.Qt.BottomDockWidgetArea, report)
+        show_panels()
+
+
+def test_toggle_panels_in_overlay_mode():
+    document("A")
+    show_panels()
+    try:
+        for _ in range(3):
+            if vimpanels.in_overlay(panel("Model")):
+                break
+            Gui.runCommand("Std_DockOverlayAll", 0)
+            wait(1200)
+        equal(vimpanels.in_overlay(panel("Model")), True)
+        view_3d().setFocus()
+        wait(100)
+        for action, name in PANELS:
+            old = shown(name)
+            for expected in (not old, old):
+                keys(key(action), 60)
+                wait(900)
+                equal((name, shown(name)), (name, expected))
+                equal((name, focus()), (name, "View3DInventorViewer"))
+        Gui.Selection.addSelection("T", "A")
+        wait(200)
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (False, "View3DInventorViewer"))
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+        # folded by FreeCAD's own menu, next to another panel
+        if not shown("Selection view"):
+            keys(key("toggle_selection"), 60)
+            wait(900)
+        view_3d().setFocus()
+        panel("Model").toggleViewAction().trigger()
+        wait(900)
+        equal(shown("Model"), False)
+        keys(key("toggle_tree"), 60)
+        wait(900)
+        equal((shown("Model"), focus()), (True, "TreeWidget"))
+    finally:
+        if vimpanels.in_overlay(panel("Model")):
+            Gui.runCommand("Std_DockOverlayAll", 0)
+            wait(1200)
+        show_panels()
 
 
 def close_next_dialog(tries=100):
@@ -551,6 +885,260 @@ def test_search_opens_an_object_without_the_tree():
         wait(200)
 
 
+def start_tool(name, ms=1500):
+    """Type a tool's key. Loading its workbench can take seconds, so load it before."""
+    workbench = keys_module.TOOLS[name].workbench
+    if workbench and workbench not in LOADED:
+        before = Gui.activeWorkbench().name()
+        for w in (workbench, before):
+            Gui.activateWorkbench(w)
+            wait(300)
+        LOADED.add(workbench)
+    keys(key(name), 60)
+    wait(ms)
+
+
+LOADED = set()
+
+
+def open_profile():
+    """The sketch that the open pad or pocket uses."""
+    editing = Gui.ActiveDocument.getInEdit()
+    return editing and (editing.Object.TypeId, editing.Object.Profile[0].Name)
+
+
+def test_every_tool_exists():
+    document()
+    for name, tool in keys_module.TOOLS.items():
+        if tool.workbench and Gui.activeWorkbench().name() != tool.workbench:
+            Gui.activateWorkbench(tool.workbench)
+        equal((name, tool.command in Gui.listCommands()), (name, True))
+
+
+def test_tool_starts_from_another_workbench():
+    doc = pad_document()
+    doc.removeObject("Pad")
+    doc.recompute()
+    Gui.activateWorkbench("PartWorkbench")
+    Gui.Selection.addSelection(doc.S)
+    view_3d().setFocus()
+    wait(300)
+    start_tool("partdesign_pad")
+    equal(open_profile(), ("PartDesign::Pad", "S"))
+    equal(Gui.activeWorkbench().name(), "PartDesignWorkbench")
+    vimnav.leave_editing()
+    wait(700)
+    view_3d().setFocus()
+    start_tool("partdesign_add_wedge")  # the last entry of a menu
+    equal(edited() and Gui.ActiveDocument.getInEdit().Object.TypeId, "PartDesign::AdditiveWedge")
+
+
+def test_tool_uses_the_open_sketch():
+    doc = pad_document()
+    doc.removeObject("Pad")
+    other = doc.Body.newObject("Sketcher::SketchObject", "Second")
+    other.addGeometry(Part.Circle(App.Vector(), App.Vector(0, 0, 1), 3), False)
+    doc.recompute()
+    wait(300)
+    tree_at("S")
+    keys(key("tree_open"), 900)
+    equal(edited(), "S")
+    points = len(doc.S.Geometry)
+    doc.S.addGeometry(Part.Point(App.Vector(3, 1, 0)), False)
+    view_3d().setFocus()
+    start_tool("view_top")  # needs no room
+    equal(edited(), "S")
+    start_tool("partdesign_pad")
+    equal((open_profile(), len(doc.S.Geometry)), (("PartDesign::Pad", "S"), points + 1))
+    # another open tool is cancelled, or stays
+    vimui.set_option("autocancel", False)
+    view_3d().setFocus()
+    start_tool("partdesign_pocket")
+    equal((open_profile()[0], "finish it first" in status()), ("PartDesign::Pad", True))
+    vimui.set_option("autocancel", True)
+    view_3d().setFocus()
+    start_tool("partdesign_sketch")
+    equal(("Pad" in [o.Name for o in doc.Objects], vimnav.tool_open()), (False, True))
+
+
+def test_tool_says_what_it_needs():
+    doc = document("A", "B")
+    view_3d().setFocus()
+    start_tool("part_cut")
+    equal(status(), "Cut needs two selected shapes")
+    start_tool("techdraw_view")
+    equal(status(), "View needs a drawing page")
+    for box in (doc.A, doc.B):
+        Gui.Selection.addSelection(box)
+    wait(300)
+    start_tool("part_cut")
+    equal([o.TypeId for o in doc.Objects][-1], "Part::Cut")
+    tool = keys_module.TOOLS["part_cut"]
+    vimnav.start_tool(tool._replace(command="Part_Gone"))
+    wait(200)
+    equal(status(), "Cut: this FreeCAD has no Part_Gone")
+    vimnav.start_tool(tool._replace(workbench="GoneWorkbench"))
+    equal(status(), "Cut: this FreeCAD has no GoneWorkbench")
+
+
+def test_assembly_tools_keep_the_assembly_active():
+    def active():
+        provider = Gui.ActiveDocument.getInEdit()
+        return provider and doc.findObjects("Assembly::AssemblyObject")[0].Name
+
+    doc = document()
+    view_3d().setFocus()
+    start_tool("assembly_fixed")
+    equal(status(), "Fixed joint needs an active assembly with a grounded part")
+    start_tool("assembly_new")
+    assembly = active()
+    equal(assembly, doc.findObjects("Assembly::AssemblyObject")[0].Name)
+    view_3d().setFocus()
+    start_tool("assembly_insert")
+    equal((active(), Gui.Control.activeDialog()), (assembly, True))
+    view_3d().setFocus()
+    start_tool("assembly_insert")  # again: the first one is cancelled
+    equal((active(), Gui.Control.activeDialog()), (assembly, True))
+    for _ in range(2):  # the panel, then the assembly: closing the document would not
+        vimnav.leave_editing()
+        wait(500)
+    equal(vimnav.tool_open(), False)
+
+
+def test_many_next_keys_fit():
+    document()
+    view_3d().setFocus()
+    typed = key("techdraw_page")
+    keys(typed[:-1], 60)
+    box = vimui._toast
+    equal("projection group" in box.text() and "TechDraw:" not in box.text(), True)
+    equal((box.x() >= 0, box.y() >= 0, box.height() < main.height() / 2), (True, True, True))
+    keys("\x1b")
+    equal(shown_error(), "")
+
+
+def formula_document():
+    """Constraints: 1 geometric, 2 named with a formula, 3 with a formula, 4 a number."""
+    doc = pad_document()
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    sheet.set("A1", "20")
+    sheet.setAlias("A1", "width")
+    sheet.set("C12", "=A1 / 4")
+    doc.recompute()
+    doc.S.addConstraint(
+        [
+            Sketcher.Constraint("Horizontal", 0),
+            Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10),
+            Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 10),
+            Sketcher.Constraint("DistanceX", 2, 2, 2, 1, 10),
+        ]
+    )
+    doc.S.renameConstraint(1, "side")
+    doc.S.setExpression("Constraints[2]", "Sheet.width / 2")
+    doc.Pad.setExpression("Length", "Sheet.width / 5")
+    doc.Other.setExpression("Placement.Base.z", "Sheet.width")
+    doc.recompute()
+    wait(300)
+    return doc
+
+
+def found_rows(action):
+    """The rows of a search, which is then left with Esc."""
+    keys(key(action), 100)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    rows = [(text, extra) for text, extra, _value in dialog().rows]
+    while dialog():
+        keys("\x1b", 60)
+    wait(300)
+    return rows
+
+
+def selected_parts():
+    return [(s.ObjectName, s.SubElementNames) for s in Gui.Selection.getSelectionEx()]
+
+
+def test_search_formulas_in_a_sketch():
+    doc = formula_document()
+    keys(key("formulas_sketch"), 200)
+    equal((dialog(), "select a sketch" in shown_error() + status()), (None, True))
+    rows = [
+        ("side\t\t", "10.00 mm"),
+        ("Constraint3\tSheet.width / 2\t", "10.00 mm"),
+        ("Constraint4\t\t", "10.00 mm"),
+    ]
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    view_3d().setFocus()
+    Gui.Selection.addSelection("T", "S", "Edge2")
+    wait(300)  # the focus follows late
+    equal(found_rows("formulas_sketch"), rows)
+    equal((focus(), selected_parts()), ("View3DInventorViewer", [("S", ("Edge2",))]))
+    view = Gui.ActiveDocument.ActiveView
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    size = view.getSize()
+    equal(corner[0] < size[0] and corner[1] < size[1], False)  # out of view at first
+    constraints = main.findChild(QtGui.QListWidget, "listWidgetConstraints")
+    for query, name, row in (("width / 2", "Constraint3", 2), ("side", "Constraint2", 1)):
+        search("formulas_sketch", query)
+        equal((edited(), selected_parts()), ("S", [("S", (name,))]))
+        equal([constraints.row(i) for i in constraints.selectedItems()], [row])
+    corner = view.getPointOnViewport(App.Vector(10, 5, 0))
+    equal(0 <= corner[0] < size[0] and 0 <= corner[1] < size[1], True)
+    # a constraint in the other virtual space: the view switches, the document stays
+    doc.S.setVirtualSpace(2, True)
+    wait(200)
+    search("formulas_sketch", "width / 2")
+    equal(
+        (selected_parts(), doc.S.Constraints[2].InVirtualSpace), ([("S", ("Constraint3",))], True)
+    )
+    equal(constraints.item(2).checkState(), QtCore.Qt.Checked)
+    search("formulas", "side")  # the other search stays in the sketch, too
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+    Gui.ActiveDocument.resetEdit()
+    wait(600)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.S)
+    equal(found_rows("formulas_sketch"), rows)
+    equal(selected(), ["S"])
+    search("formulas_sketch", "side")
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint2",))]))
+
+
+def test_search_formulas_in_the_document():
+    doc = formula_document()
+    view_3d().setFocus()
+    equal(
+        sorted(found_rows("formulas")),
+        sorted(
+            [
+                ("Placement.Base.z\tSheet.width\tOther", "20"),
+                ("Length\tSheet.width / 5\tPad", "4.00 mm"),
+                ("Constraint3\tSheet.width / 2\tS", "10.00 mm"),
+                ("side\t\tS", "10.00 mm"),
+                ("A1 width\t\tSheet", "20"),
+                ("C12\tA1 / 4\tSheet", "5"),
+            ]
+        ),
+    )
+    equal((focus(), selected()), ("View3DInventorViewer", []))
+    search("formulas", "Pad Length", "\n")
+    equal((edited(), selected(), focus()), (None, ["Pad"], "TreeWidget"))
+    search("formulas", "Pad Length")
+    equal((edited(), Gui.Control.activeDialog()), ("Pad", True))
+    view_3d().setFocus()
+    search("formulas", "width / 2")  # cancels the Pad
+    equal((edited(), selected_parts()), ("S", [("S", ("Constraint3",))]))
+    points = len(doc.S.Geometry)
+    doc.S.addGeometry(Part.Point(App.Vector(1, 1, 0)), False)
+    for query, cell in (("A1 / 4", "C12"), ("Sheet A1 width", "A1")):
+        search("formulas", query)
+        equal((vimnav.tool_open(), current_cell()), (False, cell))
+    equal(len(doc.S.Geometry), points + 1)
+
+
 def test_search_reveals_a_document():
     document("A")
     App.newDocument("Second")
@@ -572,6 +1160,75 @@ def test_picker_shows_its_keys():
     wait(100)
     equal("Shift+Enter" in dialog().info.text(), False)
     dialog().close()
+
+
+def column_starts(picker, row):
+    """Where the columns of a row start, from its pixels."""
+    results = picker.results
+    rect = results.visualItemRect(results.item(row))
+    image = results.viewport().grab(rect).toImage()
+    ratio = image.devicePixelRatio()
+    back, starts, empty = image.pixelColor(2, image.height() // 2), [], 99
+    for x in range(4, image.width() - 4):
+        if all(image.pixelColor(x, y) == back for y in range(4, image.height() - 4)):
+            empty += 1
+        else:
+            if empty > 14 * ratio:
+                starts.append(round(x / ratio))
+            empty = 0
+    return starts
+
+
+def has_colour(picker, row, colour):
+    results = picker.results
+    image = results.viewport().grab(results.visualItemRect(results.item(row))).toImage()
+    return any(
+        max(abs(a - b) for a, b in zip(image.pixelColor(x, y).getRgb(), colour.getRgb())) < 12
+        for x in range(image.width())
+        for y in range(image.height())
+    )
+
+
+def test_picker_columns_line_up():
+    document("H", "H_long_name_of_a_box", "Hq")
+    vimpick.pick_object_everywhere()
+    wait(200)
+    picker = dialog()
+    try:
+        starts = [column_starts(picker, row) for row in (1, 2)]
+        equal([len(s) for s in starts], [2, 2])
+        equal(abs(starts[0][1] - starts[1][1]) <= 1, True)
+        picker.prompt.setText("hq")
+        wait(100)
+        equal(picker.results.count(), 1)
+        equal(abs(column_starts(picker, 0)[1] - starts[0][1]) <= 1, True)
+    finally:
+        picker.close()
+
+
+def test_picker_colours_the_matching_letters():
+    document("HHH", "HHHH")
+    for sheet in ("", "QMainWindow QListView { background: #ffffff; color: #202020 }"):
+        old = app.styleSheet()
+        app.setStyleSheet(old + sheet)
+        vimpick.pick_object()
+        wait(200)
+        picker = dialog()
+        try:
+            if sheet:  # the text colours depend on it
+                equal(picker.table.back.name(), "#ffffff")
+            for query, found in (("", False), ("hh", True)):
+                picker.prompt.setText(query)
+                wait(100)
+                colours = picker.table.colours
+                equal({k[0] for k in colours}, {True, False})
+                for selected, *rest in list(colours):
+                    match = colours[(selected, *rest)][2]
+                    equal((query, has_colour(picker, 0 if selected else 1, match)), (query, found))
+        finally:
+            picker.close()
+            app.setStyleSheet(old)
+            wait(100)
 
 
 def test_picker_keys():

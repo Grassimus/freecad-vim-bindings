@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 import pytest
-from vim_bindings.keymap import OTHER, Keymap, KeymapError, Mapping, Sequence, parse, show
-from vim_bindings.keys import ACTIONS, DEFAULTS, OTHER_MODES, default_keymap
+from vim_bindings.keymap import LEADER, OTHER, Keymap, KeymapError, Mapping, Sequence, parse, show
+from vim_bindings.keys import ACTIONS, DEFAULTS, GROUPS, OTHER_MODES, TOOLS, default_keymap
 
 
 @pytest.mark.parametrize(
@@ -141,6 +141,21 @@ def test_table():
     for action in ACTIONS.values():
         assert action.desc
         assert action.panels or not action.code or action.name.startswith("window_")
+
+
+def test_tool_keys():
+    """At most three keys after the leader, in their own groups, none hides another."""
+    typed = [parse(tool.keys) for tool in TOOLS.values()]
+    assert len(set(typed)) == len(typed)
+    others = [parse(k) for row in DEFAULTS if row[0] not in TOOLS for k in row[2].split(" ")]
+    for keys in typed:
+        assert keys[0] == LEADER and 3 <= len(keys) <= 4
+        assert keys[1] in "pbadwv"  # s t m M q e / and the leader are taken
+        for other in typed + others:
+            assert other == keys or other != keys[: len(other)], (keys, other)
+    groups = {parse(keys) for keys in GROUPS}
+    assert {keys[:n] for keys in typed for n in range(2, len(keys))} <= groups
+    assert len({ACTIONS[name].desc for name in TOOLS}) == len(TOOLS)  # one row each in :h
 
 
 @pytest.mark.parametrize(
