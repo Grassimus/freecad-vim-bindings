@@ -19,10 +19,12 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `Enter` in the tree expands and collapses; `o` opens.
 - Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
 - A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
+- `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
 - The file search opens IGES files, and DXF files without a settings dialog.
+- Changing a property with the keyboard can be undone, and works more than once.
 - After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet, also on a slow computer.
 - While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
 - `/` in the tree keeps the focus while you type.
