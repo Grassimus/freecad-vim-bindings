@@ -4,14 +4,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ## 0.1.0: first public release
 
-### 3. Show and hide panels
-SPEC: "Showing and hiding panels".
-- [ ] Choose a default key for the Model panel: `\` is the leader now.
-- [ ] It and `<leader>tt/tc/tr/ts` work from the 3D view, the tree and a sketch.
-- [ ] Focus never ends up in a hidden panel.
-- [ ] A GUI test hides Tasks while Pad is open, shows it again, and finishes the Pad.
-- [ ] Overlay mode is tested.
-
 ### 4. Enter in the tree
 SPEC: "Tree and properties".
 - [ ] Enter expands and collapses, `o` opens, and Enter on an item without children does nothing.
