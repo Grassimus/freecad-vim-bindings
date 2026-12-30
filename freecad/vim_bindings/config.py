@@ -243,10 +243,10 @@ EXAMPLE = """\
 # map = vim.keymap.set
 
 # map("i", "jk", "<Esc>")
-# map("n", "<leader>p", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")
+# map("n", "<leader>P", "<cmd>PartDesign_Pad<CR>", desc="[P]ad")
 # map("n", "<leader>W", "<cmd>wa | qa<CR>", desc="[W]rite all and quit")
 # map("n", "o", fc.tree_open, panel="tree", desc="[O]pen")
-# fc.group("<leader>w", "[W]orkbench")
-# map("n", "<leader>wp", "<cmd>wb Part Design<CR>", desc="[P]art Design")
+# fc.group("<leader>o", "[O]pen workbench")
+# map("n", "<leader>op", "<cmd>wb Part Design<CR>", desc="[P]art Design")
 # vim.keymap.delete("n", "ZQ")
 """

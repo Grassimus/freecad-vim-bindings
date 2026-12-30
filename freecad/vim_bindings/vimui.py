@@ -134,10 +134,14 @@ def error(text):
 
 def which_key(rows):
     """Possible next keys, like which-key.nvim without delay."""
-    table = "".join(
-        "<tr><td><b>%s</b>&nbsp;&nbsp;</td><td>%s</td></tr>" % tuple(map(html.escape, r))
+    main = Gui.getMainWindow()
+    fits = (main.height() - 120) // (main.fontMetrics().lineSpacing() + 6)
+    height = max(5, min(16, fits))  # more keys go into further columns
+    cells = [
+        "<td><b>%s</b>&nbsp;&nbsp;</td><td>%s&nbsp;&nbsp;&nbsp;</td>" % tuple(map(html.escape, r))
         for r in rows
-    )
+    ]
+    table = "".join("<tr>%s</tr>" % "".join(cells[n::height]) for n in range(height))
     _show_box(
         "<table>%s</table>" % table,
         "background:#1d2433; color:white; border:1px solid %s;" % accent().name(),

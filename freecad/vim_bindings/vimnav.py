@@ -51,11 +51,12 @@ def leave_editing():
 
 
 def make_room(obj):
-    """Before a search opens obj: close the open sketch or tool. False if it stays."""
+    """Before a search opens obj, or a tool starts (None): close the open sketch
+    or tool. False if it stays."""
     if not tool_open():
         return True
     editing = getattr(Gui.activeDocument().getInEdit(), "Object", None)
-    if editing is obj:
+    if obj is not None and editing is obj:
         vimui.message("%s is open already" % obj.Label)
         return False
     name = editing.Label if editing is not None else "The tool"
@@ -71,6 +72,46 @@ def make_room(obj):
     if not keeps:
         vimui.message("%s was cancelled" % name, 5000)
     return True
+
+
+def start_tool(tool):
+    """Start a tool of FreeCAD from any workbench. An open sketch is closed first,
+    and the tool uses it."""
+    title = tool.title[0].upper() + tool.title[1:]
+    if tool.workbench and tool.workbench not in Gui.listWorkbenches():
+        vimui.message("%s: this FreeCAD has no %s" % (title, tool.workbench), 5000)
+        return
+    doc = Gui.activeDocument()
+    # an active assembly has no dialog and stays, because its tools need it
+    if tool.workbench and doc and Gui.Control.activeDialog():
+        editing = getattr(doc.getInEdit(), "Object", None)
+        # asked before, because Cancel deletes a new object
+        sketch = editing is not None and editing.TypeId.startswith("Sketcher")
+        if not make_room(None) and Gui.Control.activeDialog():
+            return
+        if sketch:
+            Gui.Selection.clearSelection()
+            if not tool.command.endswith("NewSketch"):  # it would be attached to it
+                Gui.Selection.addSelection(editing)
+
+    def start(tries=10):
+        if tool.workbench and Gui.activeWorkbench().name() != tool.workbench:
+            Gui.activateWorkbench(tool.workbench)
+        command = Gui.Command.get(tool.command)
+        if command is None:
+            vimui.message("%s: this FreeCAD has no %s" % (title, tool.command), 5000)
+        elif command.isActive():
+            Gui.runCommand(tool.command, tool.item)
+        elif App.ActiveDocument is None:
+            vimui.message("%s: open a document first" % title, 5000)
+        elif tries:  # FreeCAD may still be closing the sketch or tool
+            QtCore.QTimer.singleShot(50, lambda: start(tries - 1))
+        elif tool.needs:
+            vimui.message("%s needs %s" % (title, tool.needs), 5000)
+        else:
+            vimui.message("%s is not available here" % title, 5000)
+
+    QtCore.QTimer.singleShot(0, start)
 
 
 RUN = {  # what the actions without a code do
@@ -96,6 +137,8 @@ RUN = {  # what the actions without a code do
 for _slot in vimmacro.SLOTS:
     RUN["macro_run_" + _slot] = lambda n=_slot: vimmacro.run(n)
     RUN["macro_assign_" + _slot] = lambda n=_slot: vimmacro.assign(n)
+for _name, _tool in keys.TOOLS.items():
+    RUN[_name] = lambda tool=_tool: start_tool(tool)
 for _name, _function in RUN.items():
     keys.ACTIONS[_name].run = _function
 AT_ONCE = ("toggle_tree", "toggle_visibility")  # open no dialog
@@ -449,6 +492,8 @@ class NavFilter(QtCore.QObject):
                 about = found.desc or found.name
                 if found.name.startswith("macro_"):
                     about = vimmacro.title(found.name[-1])
+                elif found.name in keys.TOOLS and about == found.action.desc:
+                    about = keys.TOOLS[found.name].title  # the group is known here
                 found = about
             rows.append((show((key,)), found))
         vimui.which_key(rows)

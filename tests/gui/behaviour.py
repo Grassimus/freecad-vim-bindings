@@ -541,6 +541,138 @@ def test_search_opens_an_object_without_the_tree():
         wait(200)
 
 
+def start_tool(name, ms=1500):
+    """Type a tool's key. Loading its workbench can take seconds, so load it before."""
+    workbench = keys_module.TOOLS[name].workbench
+    if workbench and workbench not in LOADED:
+        before = Gui.activeWorkbench().name()
+        for w in (workbench, before):
+            Gui.activateWorkbench(w)
+            wait(300)
+        LOADED.add(workbench)
+    keys(key(name), 60)
+    wait(ms)
+
+
+LOADED = set()
+
+
+def open_profile():
+    """The sketch that the open pad or pocket uses."""
+    editing = Gui.ActiveDocument.getInEdit()
+    return editing and (editing.Object.TypeId, editing.Object.Profile[0].Name)
+
+
+def test_every_tool_exists():
+    document()
+    for name, tool in keys_module.TOOLS.items():
+        if tool.workbench and Gui.activeWorkbench().name() != tool.workbench:
+            Gui.activateWorkbench(tool.workbench)
+        equal((name, tool.command in Gui.listCommands()), (name, True))
+
+
+def test_tool_starts_from_another_workbench():
+    doc = pad_document()
+    doc.removeObject("Pad")
+    doc.recompute()
+    Gui.activateWorkbench("PartWorkbench")
+    Gui.Selection.addSelection(doc.S)
+    view_3d().setFocus()
+    wait(300)
+    start_tool("partdesign_pad")
+    equal(open_profile(), ("PartDesign::Pad", "S"))
+    equal(Gui.activeWorkbench().name(), "PartDesignWorkbench")
+    vimnav.leave_editing()
+    wait(700)
+    view_3d().setFocus()
+    start_tool("partdesign_add_wedge")  # the last entry of a menu
+    equal(edited() and Gui.ActiveDocument.getInEdit().Object.TypeId, "PartDesign::AdditiveWedge")
+
+
+def test_tool_uses_the_open_sketch():
+    doc = pad_document()
+    doc.removeObject("Pad")
+    other = doc.Body.newObject("Sketcher::SketchObject", "Second")
+    other.addGeometry(Part.Circle(App.Vector(), App.Vector(0, 0, 1), 3), False)
+    doc.recompute()
+    wait(300)
+    tree_at("S")
+    keys(key("tree_open"), 900)
+    equal(edited(), "S")
+    points = len(doc.S.Geometry)
+    doc.S.addGeometry(Part.Point(App.Vector(3, 1, 0)), False)
+    view_3d().setFocus()
+    start_tool("view_top")  # needs no room
+    equal(edited(), "S")
+    start_tool("partdesign_pad")
+    equal((open_profile(), len(doc.S.Geometry)), (("PartDesign::Pad", "S"), points + 1))
+    # another open tool is cancelled, or stays
+    vimui.set_option("autocancel", False)
+    view_3d().setFocus()
+    start_tool("partdesign_pocket")
+    equal((open_profile()[0], "finish it first" in status()), ("PartDesign::Pad", True))
+    vimui.set_option("autocancel", True)
+    view_3d().setFocus()
+    start_tool("partdesign_sketch")
+    equal(("Pad" in [o.Name for o in doc.Objects], vimnav.tool_open()), (False, True))
+
+
+def test_tool_says_what_it_needs():
+    doc = document("A", "B")
+    view_3d().setFocus()
+    start_tool("part_cut")
+    equal(status(), "Cut needs two selected shapes")
+    start_tool("techdraw_view")
+    equal(status(), "View needs a drawing page")
+    for box in (doc.A, doc.B):
+        Gui.Selection.addSelection(box)
+    wait(300)
+    start_tool("part_cut")
+    equal([o.TypeId for o in doc.Objects][-1], "Part::Cut")
+    tool = keys_module.TOOLS["part_cut"]
+    vimnav.start_tool(tool._replace(command="Part_Gone"))
+    wait(200)
+    equal(status(), "Cut: this FreeCAD has no Part_Gone")
+    vimnav.start_tool(tool._replace(workbench="GoneWorkbench"))
+    equal(status(), "Cut: this FreeCAD has no GoneWorkbench")
+
+
+def test_assembly_tools_keep_the_assembly_active():
+    def active():
+        provider = Gui.ActiveDocument.getInEdit()
+        return provider and doc.findObjects("Assembly::AssemblyObject")[0].Name
+
+    doc = document()
+    view_3d().setFocus()
+    start_tool("assembly_fixed")
+    equal(status(), "Fixed joint needs an active assembly with a grounded part")
+    start_tool("assembly_new")
+    assembly = active()
+    equal(assembly, doc.findObjects("Assembly::AssemblyObject")[0].Name)
+    view_3d().setFocus()
+    start_tool("assembly_insert")
+    equal((active(), Gui.Control.activeDialog()), (assembly, True))
+    view_3d().setFocus()
+    start_tool("assembly_insert")  # again: the first one is cancelled
+    equal((active(), Gui.Control.activeDialog()), (assembly, True))
+    for _ in range(2):  # the panel, then the assembly: closing the document would not
+        vimnav.leave_editing()
+        wait(500)
+    equal(vimnav.tool_open(), False)
+
+
+def test_many_next_keys_fit():
+    document()
+    view_3d().setFocus()
+    typed = key("techdraw_page")
+    keys(typed[:-1], 60)
+    box = vimui._toast
+    equal("projection group" in box.text() and "TechDraw:" not in box.text(), True)
+    equal((box.x() >= 0, box.y() >= 0, box.height() < main.height() / 2), (True, True, True))
+    keys("\x1b")
+    equal(shown_error(), "")
+
+
 def test_search_reveals_a_document():
     document("A")
     App.newDocument("Second")
