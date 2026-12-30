@@ -50,9 +50,8 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ### 10. Find formulas
 For when you roughly remember a formula, but not exactly or not where it is. Two fuzzy searches in a small popup, on leader keys, so that they also work while a sketch is open.
-- [ ] Agree on the keys. `<leader>sf` already finds files.
-- [ ] **In this sketch:** lists the constraints of the open sketch with name, formula and value. Enter selects the constraint and shows it in the 3D view.
-- [ ] **In the whole document:** lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter goes to the object or cell.
+- [ ] **In this sketch**, `<leader>se`: lists the constraints of the open sketch with name, formula and value. Enter selects the constraint and shows it in the 3D view.
+- [ ] **In the whole document**, `<leader>sE`: lists every formula: constraints of all sketches, properties such as the length of a Pad, and spreadsheet cells. Enter goes to the object or cell.
 - [ ] Typing matches the formula, the name and the object, for example `width / 2`, `Sheet.width` or `Pad Length`.
 - [ ] Constraints and cells that have a name but no formula are listed, too.
 - [ ] The search in a sketch leaves the sketch open, and Esc restores the selection and the focus from before.
