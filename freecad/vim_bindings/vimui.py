@@ -14,6 +14,7 @@ Qt = QtCore.Qt
 STYLES = {
     "NORMAL": "background:#5b8def; color:black;",
     "VISUAL": "background:#2f5fc4; color:white;",
+    "MARK": "background:#2f5fc4; color:white;",
     "COMMAND": "background:#e0a458; color:black;",
     "INSERT": "background:#6fbf73; color:black;",
 }

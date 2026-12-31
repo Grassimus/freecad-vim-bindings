@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Keys for the model tree and the property editor (yazi-like)."""
 
+import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
@@ -47,14 +48,25 @@ class TreeKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
         self.nav = nav
-        self.view = None  # tree that is in visual mode
+        self.view = None  # tree with a range or marks; its cursor does not select
         self.anchor = None  # start of the visual range
+        self.marking = False  # the selected items are marks
+        self.before = []  # the marks a range is added to
+        self.selecting = False  # we change the selection, not the user or FreeCAD
         self.query, self.backwards = "", False
         self.combo = None  # (dropdown field, its list), opened to edit a property
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
+        self.changes = Changes(self)
+        Gui.Selection.addObserver(self.changes)
+        App.addDocumentObserver(self.changes)
+
+    def in_range(self, view):
+        return view is self.view and self.anchor is not None
 
     def mode(self, view):
-        return "VISUAL" if view is self.view else "NORMAL"
+        if self.in_range(view):
+            return "VISUAL"
+        return "MARK" if view is self.view else "NORMAL"
 
     def cursor_spot(self):
         view = self.view
@@ -83,7 +95,11 @@ class TreeKeys(QtCore.QObject):
                 self.view.viewport().removeEventFilter(self)
             except RuntimeError:
                 pass
-        self.view, self.anchor = None, None
+        if self.marking:  # the cursor may be on an item without a mark
+            view = self.view
+            QtCore.QTimer.singleShot(0, lambda: self.to_selection(view))
+            QtCore.QTimer.singleShot(0, self.nav.show_mode)
+        self.view, self.anchor, self.marking, self.before = None, None, False, []
         self.frame.update()
 
     def eventFilter(self, _w, ev):
@@ -121,6 +137,7 @@ class TreeKeys(QtCore.QObject):
                 break
             step = view.indexBelow(step)
         chosen = QtCore.QItemSelection()
+        wanted += [QtCore.QModelIndex(i) for i in self.before]
         for i in wanted:
             if i.isValid() and view.itemFromIndex(i).type() == OBJECT_ITEM:
                 chosen.merge(QtCore.QItemSelection(i, i), QItemSelectionModel.Select)
@@ -128,9 +145,54 @@ class TreeKeys(QtCore.QObject):
             chosen, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
         )
 
+    # -- marks ------------------------------------------------------------
+    def mark(self, view, index):
+        """Mark the item, or take the mark away. The marks are FreeCAD's selection."""
+        model = view.selectionModel()
+        if self.in_range(view):  # the whole range becomes marks
+            self.anchor = None
+        elif view.itemFromIndex(index).type() != OBJECT_ITEM:
+            vimui.message("Only objects can be marked")
+            return
+        elif self.elsewhere(view, index):
+            model.select(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+        elif self.marking or model.selectedRows() != [index]:
+            model.select(index, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
+        if not model.hasSelection():
+            self.unmark(view, index)
+            return
+        self.start(view)
+        self.marking = True
+        self.frame.update()
+
+    @staticmethod
+    def elsewhere(view, index):
+        """Is something selected in another document than this item's?"""
+
+        def document(i):
+            while i.parent().isValid():
+                i = i.parent()
+            return i
+
+        rows = view.selectionModel().selectedRows()
+        return any(document(i) != document(index) for i in rows)
+
+    def unmark(self, view, index):
+        self.stop()
+        view.selectionModel().setCurrentIndex(
+            index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+        )
+
     # -- keys -------------------------------------------------------------
     def key(self, view, k):
         """Do what an action's code in keys.py stands for."""
+        self.selecting = True
+        try:
+            self.do(view, k)
+        finally:
+            self.selecting = False
+
+    def do(self, view, k):
         index = self.current(view)
         if k == "gg":
             self.goto(view, view.model().index(0, 0))
@@ -178,15 +240,19 @@ class TreeKeys(QtCore.QObject):
             self.edit(view, index.sibling(index.row(), 1))
 
     def tree_key(self, view, k, index):
-        if k == "v" and self.view is not view:
+        if k == "v" and not self.in_range(view):
+            if self.elsewhere(view, index):
+                self.stop()
             self.start(view)
+            if self.marking:
+                rows = view.selectionModel().selectedRows()
+                self.before = [QtCore.QPersistentModelIndex(i) for i in rows]
             self.anchor = QtCore.QPersistentModelIndex(index)
             self.goto(view, index)
-        elif k in ("v", "esc"):  # leave visual mode, back to a single item
-            self.stop()
-            view.selectionModel().setCurrentIndex(
-                index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
-            )
+        elif k == "m" or k in ("v", "esc") and self.marking:  # the range stays marked
+            self.mark(view, index)
+        elif k in ("v", "esc", "unmark"):  # back to a single item
+            self.unmark(view, index)
         elif k == "r":
             self.stop()
             self.edit(view, index)
@@ -209,7 +275,7 @@ class TreeKeys(QtCore.QObject):
         if not view.model().hasChildren(index):
             return
         view.setExpanded(index, not view.isExpanded(index))
-        if view is self.view:
+        if self.in_range(view):
             start = QtCore.QModelIndex(self.anchor)
             while start.isValid() and start != index:
                 start = start.parent()
@@ -361,6 +427,20 @@ class TreeKeys(QtCore.QObject):
                 self.goto(view, i)
                 return
         vimui.message("Not found: " + self.query)
+
+
+class Changes:
+    """Ends marking when something else changes the selection or the document."""
+
+    def __init__(self, keys):
+        self.keys = keys
+
+    def end(self, *_args):
+        if self.keys.marking and not self.keys.selecting:
+            self.keys.stop()
+
+    addSelection = removeSelection = setSelection = clearSelection = end
+    slotActivateDocument = end
 
 
 class Matches(QtGui.QWidget):
