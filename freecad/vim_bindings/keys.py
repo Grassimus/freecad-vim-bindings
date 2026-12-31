@@ -34,6 +34,8 @@ _ACTIONS = [
     ("help", "help", None, None),
     # searches
     ("documents", "documents", None, None),
+    ("next_document", "next document", None, None),
+    ("previous_document", "previous document", None, None),
     ("objects", "objects in this document", None, None),
     ("errors", "errors", None, None),
     ("find_files", "files", None, None),
@@ -673,6 +675,8 @@ ACTIONS = {name: Action(name, desc, panels, code) for name, desc, panels, code i
 # action, modes, keys (separated by spaces), panels if not those of the action
 DEFAULTS = [
     ("documents", "nv", "<leader><leader>"),
+    ("next_document", "nv", "<leader>n"),
+    ("previous_document", "nv", "<leader>N"),
     ("objects", "nv", "<leader>/"),
     ("errors", "nv", "<leader>q"),
     ("find_files", "nv", "<leader>sf"),

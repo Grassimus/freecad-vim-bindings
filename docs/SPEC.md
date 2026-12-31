@@ -97,6 +97,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 | Keys | Action |
 |---|---|
 | `<leader><leader>` | open documents, most recently used first |
+| `<leader>n`, `<leader>N` | next, previous open document, in the order they were opened |
 | `<leader>/`, `<leader>sg`, `<leader>sw` | objects here, in all documents, named like the selection |
 | `<leader>sf`, `<leader>s.` | find files, recent files |
 | `<leader>se`, `<leader>sE` | constraints in the open or selected sketch, formulas in the document |
@@ -106,6 +107,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 | `<leader>m1…0`, `<leader>M1…0` | run, assign a macro slot |
 
 - The possible next keys appear at once. An unknown key cancels.
+- `<leader>n` and `<leader>N` start over at the end. From the 3D view, the focus goes to the view of the new document. A panel keeps the focus, and the cursor of the tree moves to the new document. If the panel is gone, the focus goes to the view. An open sketch or tool stays open in its document.
 - Matching is fuzzy with smartcase.
 - Results are a table without lines: name first, details dimmer. Files show name and folder; objects show name, type and, if several documents are searched, the document. The search matches the folder of a file, too.
 - The column widths depend on all rows, so they stay while you type. Long text is shortened in the middle, the name last.

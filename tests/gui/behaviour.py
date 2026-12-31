@@ -1529,6 +1529,153 @@ def test_search_reveals_a_document():
     equal("not open" in status(), True)
 
 
+def shown_document():
+    """The active document, and the one whose tab is in front."""
+    tab = main.centralWidget().activeSubWindow()
+    names = [n for n in App.listDocuments() if n in tab.windowTitle()] if tab else []
+    return App.ActiveDocument and App.ActiveDocument.Name, names
+
+
+def front_view():
+    """The 3D view of the tab in front; view_3d() may find one behind it."""
+    tab = main.centralWidget().activeSubWindow()
+    return next(v for v in tab.findChildren(QtGui.QGraphicsView) if v.isVisible())
+
+
+def three_documents():
+    for name in ("Uno", "Dos", "Tres"):
+        doc = App.newDocument(name)
+        doc.addObject("Part::Box", name + "Box")
+        doc.recompute()
+        wait(300)
+
+
+def test_document_keys_in_the_view():
+    following, previous = key("next_document"), key("previous_document")
+    three_documents()
+    front_view().setFocus()
+    for typed, name in (
+        (following, "Uno"),
+        (following, "Dos"),
+        (previous, "Uno"),
+        (previous, "Tres"),
+        (following * 2, "Dos"),  # without waiting for the first
+    ):
+        keys(typed)
+        wait(500)
+        equal((typed, shown_document()), (typed, (name, [name])))
+        equal(app.focusWidget() is front_view(), True)
+
+
+def test_document_keys_in_the_tree():
+    following, previous = key("next_document"), key("previous_document")
+    three_documents()
+    tree_at("TresBox")
+    for typed, name in (
+        (following, "Uno"),
+        (following, "Dos"),
+        (previous * 2, "Tres"),
+        (key("tree_visual") + following, "Uno"),  # also from visual mode
+    ):
+        keys(typed)
+        wait(500)
+        found = shown_document(), focus(), current_item(), vimui._label.text()
+        equal((typed, found), (typed, ((name, [name]), "TreeWidget", name, "NORMAL")))
+    keys(key("tree_expand") * 2)
+    wait(300)
+    equal((selected(), shown_document()[0], focus()), (["UnoBox"], "Uno", "TreeWidget"))
+
+
+def test_document_keys_in_the_properties():
+    three_documents()
+    tree_at("TresBox")
+    keys(key("window_down"), 100)
+    equal(focus(), "PropertyEditor")
+    keys(key("next_document"))
+    wait(500)
+    equal((shown_document(), focus()), (("Uno", ["Uno"]), "PropertyEditor"))
+
+
+def test_document_keys_with_one_or_no_document():
+    report = panel("Report view").findChild(QtGui.QTextEdit)
+    before = report.toPlainText()
+    names = "next_document", "previous_document"
+    for name in names:
+        main.setFocus()
+        keys(key(name))
+        wait(300)
+        equal("No open documents" in status(), True)
+    document("A")
+    for name in names:
+        front_view().setFocus()
+        keys(key(name))
+        wait(300)
+        equal((App.ActiveDocument.Name, focus()), ("T", "View3DInventorViewer"))
+        tree_at("A")
+        keys(key(name))
+        wait(300)
+        equal((selected(), current_item(), focus()), (["A"], "A", "TreeWidget"))
+    equal("Traceback" in report.toPlainText()[len(before) :], False)
+
+
+def test_document_keys_keep_an_open_sketch():
+    doc = pad_document()
+    other = App.newDocument("Second")
+    wait(300)
+    App.setActiveDocument("T")
+    following, previous = key("next_document"), key("previous_document")
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    doc.S.addGeometry(Part.Point(App.Vector(3, 1, 0)), False)
+    points = len(doc.S.Geometry)
+    for place in ("view", "tree"):
+        front_view().setFocus()
+        if place == "tree":
+            vimnav.move_focus(front_view(), "h")
+            if focus() != "TreeWidget":
+                keys(key("window_up"), 100)
+        there = focus()
+        keys(following)
+        wait(700)
+        equal((place, shown_document(), focus()), (place, ("Second", ["Second"]), there))
+        equal(Gui.getDocument("T").getInEdit().Object.Name, "S")
+        keys(previous)
+        wait(700)
+        equal((place, shown_document(), focus()), (place, ("T", ["T"]), there))
+        equal((edited(), len(doc.S.Geometry)), ("S", points))
+    keys(key("tree_down"), 100)  # the tree still has its keys
+    equal((focus(), current_item() != "T"), ("TreeWidget", True))
+    vimnav.leave_editing()
+    wait(700)
+    equal((edited(), len(doc.S.Geometry), other.Name), (None, points, "Second"))
+
+
+def test_document_keys_keep_an_open_tool():
+    doc = pad_document()
+    App.newDocument("Second")
+    wait(300)
+    App.setActiveDocument("T")
+    tree_at("Pad")
+    keys(key("tree_open"))  # as the user does, so that Cancel can undo it
+    wait(900)
+    tasks = panel("Tasks")
+    button = next(b for b in tasks.findChildren(QtGui.QAbstractButton) if b.isVisible())
+    button.setFocus()
+    vimnav._filter.explicit = tasks.widget()
+    vimnav._filter.step_document(1)  # leader keys do not start on a button
+    wait(700)
+    equal(shown_document(), ("Second", ["Second"]))
+    w = app.focusWidget()
+    equal((w is not None and w.isVisible(), vimnav.takes_text(w)), (True, False))
+    vimnav._filter.step_document(-1)
+    wait(700)
+    equal((shown_document(), edited()), (("T", ["T"]), "Pad"))
+    doc.Pad.Length = 7
+    vimnav.leave_editing()
+    wait(700)
+    equal((edited(), doc.Pad.Length.Value), (None, 10))
+
+
 def test_picker_shows_its_keys():
     document("A")
     vimpick.pick_object()
