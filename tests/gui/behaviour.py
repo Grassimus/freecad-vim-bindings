@@ -15,7 +15,19 @@ from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import CONTROL, MAC, app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
+from harness import (  # noqa: E402
+    CONTROL,
+    MAC,
+    app,
+    equal,
+    finish,
+    focus,
+    keys,
+    launch,
+    main,
+    view_3d,
+    wait,
+)
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
 from freecad.vim_bindings import (  # noqa: E402
@@ -2414,7 +2426,8 @@ def test_config_none_window_keys():
     document("A")
     view_3d().setFocus()
     # on Linux, Ctrl+W closes the window, and FreeCAD's shortcuts win in the 3D view
-    taken = any(a.shortcut().toString() == "Ctrl+W" for a in main.findChildren(QtGui.QAction))
+    actions = main.findChildren(QtGui.QAction)
+    taken = not MAC and any(a.shortcut().toString() == "Ctrl+W" for a in actions)
     keys("^h" if taken else "^wh", 100)
     equal(focus() in ("TreeWidget", "PropertyEditor"), True)
     tree_at("A")
