@@ -282,8 +282,14 @@ class TaskKeys(QtCore.QObject):
             else:
                 ev.accept()
             return True
-        if isinstance(w, QtGui.QAbstractSpinBox):
-            return self.number_key(w, panel, k, press, ev)
+        if isinstance(w, QtGui.QAbstractSpinBox) and self.number_key(w, panel, k, press, ev):
+            return True
+        if k == "<Esc>" and press:
+            # FreeCAD cancels the tool now. A field hands over its value when it loses
+            # the focus: do that first, or the value would stay.
+            button = closing_button()
+            if button is not None:
+                button.setFocus(Qt.OtherFocusReason)
         return False
 
     def number_key(self, w, panel, k, press, ev):
