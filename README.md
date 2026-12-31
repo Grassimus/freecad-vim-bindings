@@ -34,7 +34,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 
 ## Install
 
-Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
+Needs FreeCAD 1.1.0 or newer. Tested with 26.3 and 1.1.0 on Linux and 1.1.1 on Windows.
 
 1. In FreeCAD, open **Edit → Preferences → Addon Manager**.
 2. Add `https://github.com/Grassimus/freecad-vim-bindings` with branch `main` as a custom repository.

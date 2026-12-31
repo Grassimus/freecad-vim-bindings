@@ -1900,11 +1900,15 @@ def test_focus_returns_after_a_tool_opened_by_mouse():
     spot = tree.visualItemRect(tree.currentItem()).center()
     view_3d().setFocus()
     QtTest.keyClick(view_3d(), QtCore.Qt.Key_Shift)  # the user was here before
+    before = QtGui.QCursor.pos()
+    QtGui.QCursor.setPos(tree.viewport().mapToGlobal(spot))  # QtTest leaves it where it was
+    wait(100)
     QtTest.mouseClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     QtTest.mouseDClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     wait(900)
     # Qt on Linux still counts the button as pressed, also in the tests after this
     QtTest.mouseRelease(main, QtCore.Qt.LeftButton)
+    QtGui.QCursor.setPos(before)
     equal(app.mouseButtons() == QtCore.Qt.NoButton, True)
     equal(vimnav.is_editing(), True)
     close_tool("Cancel")

@@ -4,7 +4,7 @@
     <description>Vim-style keyboard control: move between panels, edit text fields and spreadsheets, find files and run : commands.</description>
     <version>0.1.0</version>
     <date>2026-12-30</date>
-    <freecadmin>1.1.1</freecadmin>
+    <freecadmin>1.1.0</freecadmin>
     <pythonmin>3.11</pythonmin>
     <tag>vim</tag>
     <tag>keyboard</tag>
