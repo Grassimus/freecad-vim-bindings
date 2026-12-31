@@ -79,6 +79,8 @@ def start(script, addon=True):
                 raise SystemExit("Install xvfb-run (Arch: xorg-server-xvfb), or use --show")
             env["QT_QPA_PLATFORM"] = "xcb"
             env.pop("WAYLAND_DISPLAY", None)
+            if shutil.which("openbox"):  # activates the main window again after a dialog
+                command = ["sh", "-c", 'openbox & exec "$@"', "sh", *command]
             command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", *command]
         try:
             done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300)

@@ -638,6 +638,10 @@ def test_picker_colours_the_matching_letters():
         vimpick.pick_object()
         wait(200)
         picker = dialog()
+        font = picker.results.font()  # thin letters may be all smoothed edges
+        font.setPixelSize(28)
+        font.setBold(True)
+        picker.results.setFont(font)
         try:
             if sheet:  # the text colours depend on it
                 equal(picker.table.back.name(), "#ffffff")
