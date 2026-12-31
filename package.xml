@@ -14,7 +14,7 @@
     <icon>freecad/vim_bindings/resources/icons/vim_bindings.svg</icon>
     <url type="repository" branch="main">https://github.com/Grassimus/freecad-vim-bindings</url>
     <url type="bugtracker">https://github.com/Grassimus/freecad-vim-bindings/issues</url>
-    <url type="readme">https://github.com/Grassimus/freecad-vim-bindings/blob/main/README.md</url>
+    <url type="readme">https://github.com/Grassimus/freecad-vim-bindings/raw/main/README.md</url>
     <content>
         <other/>
     </content>

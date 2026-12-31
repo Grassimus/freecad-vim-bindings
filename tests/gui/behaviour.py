@@ -104,6 +104,11 @@ def dialog():
     return app.activeModalWidget()
 
 
+def test_start_without_warnings():
+    text = panel("Report view").findChild(QtGui.QTextEdit).toPlainText()
+    equal([line for line in text.splitlines() if "QStatusBar" in line], [])
+
+
 def test_rename():
     doc = document("A")
     normal = key("text_normal", "i", "text")

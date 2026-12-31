@@ -13,6 +13,7 @@ python3 tests/gui/run.py --part 1/2     # half of them; run 2/2 at the same time
 python3 tests/gui/run.py --shortcuts    # only the shortcut comparison
 python3 tests/gui/run.py --config F     # with F as the user's config file; add --no-defaults to test F alone
 python3 scripts/dev_install.py          # link this repo into FreeCAD's Mod folder
+python3 scripts/record_demo.py          # record docs/demo.gif again; needs ffmpeg
 ```
 
 If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. On Linux the GUI tests need `xvfb-run`, or `--show`. On Windows, use `py` instead of `python3`; FreeCAD is found in its install folder, and the tests open a real window.

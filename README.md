@@ -7,7 +7,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 
 
 
-<!-- TODO: GIF, see docs/ROADMAP.md -->
+![FreeCAD used with the keyboard: cc renames a part in the tree, Ctrl+l and Ctrl+h move between the tree and the 3D view, :w saves, and \\sf finds and opens another file.](docs/demo.gif)
 
 ## Keys
 
@@ -38,7 +38,9 @@ Needs FreeCAD 1.1.0 or newer. Tested with 26.3 and 1.1.0 on Linux and 1.1.1 on W
 
 1. In FreeCAD, open **Edit → Preferences → Addon Manager**.
 2. Add `https://github.com/Grassimus/freecad-vim-bindings` with branch `main` as a custom repository.
-3. Install **Vim Bindings** from **Tools → Addon Manager** and restart.
+3. Open **Tools → Addon Manager**, install `freecad-vim-bindings` and restart FreeCAD.
+
+Updates need Git. Without it, uninstall the addon and install it again.
 
 ## Settings
 

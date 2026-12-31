@@ -27,6 +27,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- No more status bar warning in the report view at every start.
 - The box with the next keys is only as tall as its entries.
 - Focus ring, cursors and matching letters are readable in light themes such as Catppuccin Latte and FreeCAD Light. The current entry of an open dropdown list has a frame.
 - `Esc` in a number or text property brings the old value back and leaves no undo step.
