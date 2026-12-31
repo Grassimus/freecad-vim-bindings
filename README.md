@@ -17,7 +17,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `Esc` | insert to normal mode in any text field; again: cancel |
 | `cc`, `dd`, `yy`, `p`, `v` | in the tree: rename, cut, copy, paste, select a range |
 | `m` | in the tree: mark single items, to cut or copy them together |
-| `Ctrl+q` | leave a sketch, or cancel a tool (Windows only; elsewhere, map `fc.leave_editing`) |
+| `Ctrl+q` | leave a sketch, or cancel a tool (Windows and macOS; on Linux, map `fc.leave_editing`) |
 | `\\` | switch document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
