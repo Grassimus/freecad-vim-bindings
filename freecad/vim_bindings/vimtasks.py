@@ -97,6 +97,7 @@ class TaskKeys(QtCore.QObject):
         self.passing = False  # a key for Qt, not for the addon
         self.held, self.held_at = (), 0.0  # start of e.g. jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
+        self.row_frame = vimui.CursorFrame(self.row_spot, self)
 
     def cursor_spot(self):
         focus = QtGui.QApplication.focusWidget()
@@ -114,6 +115,14 @@ class TaskKeys(QtCore.QObject):
                 rect = rect.intersected(_rect(p, panel))
             p = p.parentWidget()
         return panel, rect.intersected(panel.rect())
+
+    def row_spot(self):
+        """The current row of the open dropdown list: themes hardly mark it."""
+        w = self.dropdown
+        if w is None:
+            return None
+        rect = w.visualRect(w.currentIndex()).intersected(w.viewport().rect())
+        return w.viewport(), rect
 
     @staticmethod
     def ordered(panel):
@@ -166,9 +175,12 @@ class TaskKeys(QtCore.QObject):
         """Once for each opening: a closing list can get the focus again."""
         if dropdown_of(w) is None:
             self.dropdown = None
+            self.row_frame.update()
         elif w is not self.dropdown:
             self.dropdown = w
             show_chosen(w)
+            self.row_frame.update()  # drops the frame of a list that was deleted
+            self.row_frame.update()
 
     def list_key(self, w, k, panel):
         combo = dropdown_of(w)
@@ -187,6 +199,7 @@ class TaskKeys(QtCore.QObject):
                 self.pass_key(w, Qt.Key_Down if k == "ctrl-d" else Qt.Key_Up)
         else:
             self.pass_key(w, LIST_KEYS[k])
+        self.row_frame.update()
 
     def neighbour(self, panel, everything, k):
         here = _rect(self.cursor, panel)

@@ -34,6 +34,7 @@ from freecad.vim_bindings import (  # noqa: E402
 )
 
 Qt = QtCore.Qt
+MATCH = Qt.MatchExactly | Qt.MatchRecursive
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
 
@@ -137,6 +138,184 @@ def test_tree_moves_and_visual_mode():
     equal(selected(), ["B"])
     keys("j")
     equal(selected(), ["C"])
+
+
+def marks():
+    """The marked items as the tree and FreeCAD see them, the cursor, and the mode."""
+    tree = app.focusWidget()
+    shown = sorted(i.text(0) for i in tree.selectedItems())
+    equal(shown, sorted(o.Label for o in Gui.Selection.getSelection()))
+    return "".join(shown), current_item(), vimui._label.text()
+
+
+def test_tree_marks():
+    doc = document("A", "B", "C", "D", "E")
+    down, up, mark = key("tree_down"), key("tree_up"), key("tree_mark")
+    equal(key("tree_mark", "v"), mark)
+    vimnav._filter.tree.query = "a"
+    tree = tree_at("A")
+    for typed, expected in (
+        (mark, ("A", "A", "MARK")),
+        (down * 2, ("A", "C", "MARK")),
+        (mark, ("AC", "C", "MARK")),
+        (down * 2 + mark, ("ACE", "E", "MARK")),
+        (up * 2 + mark, ("AE", "C", "MARK")),
+        (key("tree_first") + key("tree_last"), ("AE", "E", "MARK")),
+        (key("tree_half_up") + key("tree_half_down"), ("AE", "E", "MARK")),
+        (key("tree_next"), ("AE", "A", "MARK")),
+        (key("tree_search") + "d\r", ("AE", "D", "MARK")),
+        (key("tree_search") + "b\x1b", ("AE", "D", "MARK")),
+        ("y\x1b" if len(key("tree_copy")) > 1 else "", ("AE", "D", "MARK")),
+        (key("tree_unmark"), ("D", "D", "NORMAL")),
+        (up, ("C", "C", "NORMAL")),
+        (mark + down + up + mark, ("C", "C", "NORMAL")),  # the last mark is gone
+        (down, ("D", "D", "NORMAL")),
+    ):
+        keys(typed, 60)
+        wait(250)  # FreeCAD may answer late
+        equal((typed, marks(), focus()), (typed, expected, "TreeWidget"))
+    keys(up * 3 + mark + down * 2 + mark + up, 60)
+    keys(key("tree_cut"), 500)
+    equal([o.Name for o in doc.Objects], ["B", "D", "E"])
+    equal(vimui._label.text(), "NORMAL")
+    keys(key("tree_undo"), 500)
+    equal(len(doc.Objects), 5)
+    tree_at("A")
+    keys(mark + down * 2 + mark + down, 60)
+    keys(key("tree_copy"), 1500)
+    equal(marks(), ("AC", "C", "NORMAL"))  # the cursor is on a copied item
+    keys(key("tree_paste"), 1200)
+    equal(len(doc.Objects), 7)
+    equal(tree.hasFocus(), True)
+
+
+def test_tree_range_is_added_to_the_marks():
+    document("A", "B", "C", "D", "E")
+    mark, visual = key("tree_mark"), key("tree_visual")
+    down, up = key("tree_down", "v"), key("tree_up", "v")
+    tree_at("A")
+    for typed, expected in (
+        (mark + key("tree_down") * 2 + visual, ("AC", "C", "VISUAL")),
+        (down * 2, ("ACDE", "E", "VISUAL")),
+        (up, ("ACD", "D", "VISUAL")),
+        (up * 3, ("ABC", "A", "VISUAL")),
+        (key("tree_leave_visual", "v"), ("ABC", "A", "MARK")),
+        (key("tree_down") + mark, ("AC", "B", "MARK")),
+        (key("tree_unmark"), ("B", "B", "NORMAL")),
+        (visual + down + key("tree_mark", "v"), ("BC", "C", "MARK")),  # a range becomes marks
+        (key("tree_down") * 2 + mark, ("BCE", "E", "MARK")),
+        (key("tree_unmark") + visual + up, ("DE", "D", "VISUAL")),
+        (key("tree_leave_visual", "v"), ("D", "D", "NORMAL")),
+    ):
+        keys(typed, 60)
+        wait(250)
+        equal((typed, marks(), focus()), (typed, expected, "TreeWidget"))
+
+
+def test_tree_marks_end_with_another_selection():
+    doc = document("A", "B", "C", "D")
+    mark, down = key("tree_mark"), key("tree_down")
+
+    def click():
+        spot = tree.visualItemRect(tree.findItems("D", MATCH)[-1]).center()
+        QtTest.mouseClick(tree.viewport(), Qt.LeftButton, Qt.NoModifier, spot)
+
+    def select():
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection("T", "D", "Face1")
+
+    for act in (click, select, lambda: App.newDocument("Other"), lambda: keys(":x\x1b\x1b", 60)):
+        App.setActiveDocument("T")
+        wait(300)
+        tree = tree_at("A")
+        keys(mark + down * 2 + mark + down, 60)
+        equal((selected(), vimnav._filter.tree.marking), (["A", "C"], True))
+        act()
+        wait(400)
+        equal((vimnav._filter.tree.marking, vimnav._filter.tree.view), (False, None))
+        if act in (click, select):
+            equal((selected(), focus()), (["D"], "TreeWidget"))
+            equal(vimui._label.text(), "NORMAL")
+    tree = tree_at("A")
+    keys(mark + down * 2 + mark, 60)
+    before = [o.ViewObject.Visibility for o in doc.Objects]
+    vimnav._filter.toggle_visibility()
+    wait(300)
+    after = [o.ViewObject.Visibility for o in doc.Objects]
+    equal([a != b for a, b in zip(before, after)], [True, False, True, False])
+
+
+def test_tree_marks_across_groups_and_documents():
+    doc = document("A")
+    group = doc.addObject("App::DocumentObjectGroup", "G")
+    group.addObject(doc.addObject("Part::Box", "B"))
+    doc.recompute()
+    wait(500)
+    other = App.newDocument("Other")
+    other.addObject("Part::Box", "Z")
+    other.recompute()
+    wait(500)
+    App.setActiveDocument("T")
+    wait(500)
+    tree = tree_at("G")
+    tree.currentItem().setExpanded(True)
+    mark, toggle = key("tree_mark"), key("tree_expand") + key("tree_collapse")
+    for typed, expected in (
+        (key("tree_down") + mark, ("B", "B", "MARK")),
+        (key("tree_collapse") * 2, ("B", "G", "MARK")),
+        (toggle, ("B", "G", "MARK")),
+        (mark, ("BG", "G", "MARK")),
+        (key("tree_last") + key("tree_expand") * 2, ("BG", "Z", "MARK")),
+    ):
+        keys(typed, 100)
+        wait(200)
+        equal((typed, marks()), (typed, expected))
+    keys(mark, 600)  # another document: new marks
+    equal((App.ActiveDocument.Name, focus()), ("Other", "TreeWidget"))
+    equal((marks(), [i.text(0) for i in tree.selectedItems()]), (("Z", "Z", "MARK"), ["Z"]))
+
+
+def test_tree_marks_show_the_cursor():
+    document("A", "B", "C")
+    tree = tree_at("A")
+
+    def framed():
+        """The items with a frame in the accent colour."""
+        found, width = [], tree.viewport().width()
+        for label in "ABC":
+            rect = tree.visualItemRect(tree.findItems(label, MATCH)[-1])
+            spot = tree.viewport().mapTo(main, QtCore.QPoint(0, rect.top()))
+            image = main.grab(QtCore.QRect(spot, QtCore.QSize(width, 2))).toImage()
+            row = [image.pixelColor(x, 0).name() for x in range(image.width())]
+            if row.count(vimui.accent().name()) > len(row) * 0.9:
+                found.append(label)
+        return found
+
+    keys(key("tree_mark") + key("tree_down"), 200)
+    equal((marks(), framed()), (("A", "B", "MARK"), ["B"]))
+    keys(key("tree_down"), 200)
+    equal((marks(), framed()), (("A", "C", "MARK"), ["C"]))
+    keys(key("tree_unmark"), 200)
+    equal((marks(), framed()), (("C", "C", "NORMAL"), []))
+
+
+def test_tree_marks_in_a_sketch():
+    pad_document()
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    view_3d().setFocus()
+    vimnav.move_focus(view_3d(), "h")
+    if focus() != "TreeWidget":
+        keys(key("window_up"), 100)
+    keys(key("tree_first") + key("tree_down"), 60)
+    first = current_item()
+    keys(key("tree_mark") + key("tree_down") * 2 + key("tree_mark"), 60)
+    wait(400)
+    equal((len(selected()), focus(), vimui._label.text()), (2, "TreeWidget", "MARK"))
+    keys(key("tree_unmark"), 200)
+    equal((vimnav.is_editing(), vimui._label.text()), (True, "NORMAL"))
+    keys(key("tree_first") + key("tree_down"), 60)
+    equal((current_item(), focus()), (first, "TreeWidget"))
 
 
 def test_toggle_visibility():
@@ -915,6 +1094,16 @@ def test_tree_search_colours_the_matching_letters():
     tree.setFont(old)
 
 
+def test_key_box_is_as_tall_as_its_rows():
+    def height(rows):
+        vimui.which_key([("a", "extrude")] * rows)
+        return vimui._toast.height()
+
+    row = height(5) - height(4)
+    equal((row > 0, height(2) - height(1)), (True, row))
+    vimui.hide_box()
+
+
 def test_shift_does_not_extend_the_selection():
     document("Gear", "Lid", "Gear2")
     tree_at("Gear")
@@ -1457,6 +1646,50 @@ def test_markers_are_readable_in_light_and_dark_themes():
         wait(100)
 
 
+def test_theme_accent_is_readable():
+    """A theme may have a pale accent, or leave the one of the theme before it."""
+    old, theme = app.styleSheet(), App.ParamGet("User parameter:BaseApp/Preferences/Themes")
+    accent, own = theme.GetUnsigned("ThemeAccentColor1", 0), vimui.option("accent")
+    vimui.set_option("accent", "")
+    theme.SetUnsigned("ThemeAccentColor1", 0x4AA5FFFF)  # FreeCAD's own
+    document("Lid")
+    try:
+        for back, text, chosen in (
+            ("#1e1e2e", "#cdd6f4", "#1e1e2e"),  # Catppuccin Mocha
+            ("#eff1f5", "#4c4f69", "#eff1f5"),  # Catppuccin Latte
+            ("#f0f0f0", "#000000", "#8cc3f9"),  # FreeCAD Light
+        ):
+            app.setStyleSheet(
+                "QWidget {background-color: %s; color: %s}"
+                " QListView::item:selected {background-color: %s; color: %s}"
+                % (back, text, chosen, text)
+            )
+            wait(100)
+            tree_at("Lid")
+            wait(200)
+            tree = app.focusWidget()
+            corner = tree.mapTo(main, QtCore.QPoint(tree.width() // 2, tree.height() - 1))
+            ring = main.grab().toImage().pixelColor(corner)
+            equal(ring.name(), vimui.accent().name())
+            ratio = table.contrast(ring.getRgbF()[:3], QtGui.QColor(back).getRgbF()[:3])
+            equal((back, ratio, ratio >= 4.49), (back, ratio, True))
+            vimpick.pick_object()
+            wait(200)
+            picker = dialog()
+            picker.prompt.setText("li")
+            wait(100)
+            behind = QtGui.QColor(chosen).getRgbF()[:3]
+            (colours,) = picker.table.colours.values()
+            ratios = [table.contrast(c.getRgbF()[:3], behind) for c in colours]
+            picker.close()
+            equal((chosen, ratios, min(ratios) >= 4.49), (chosen, ratios, True))
+    finally:
+        app.setStyleSheet(old)
+        theme.SetUnsigned("ThemeAccentColor1", accent)
+        vimui.set_option("accent", own)
+        wait(100)
+
+
 def test_picker_keys():
     document("A", "B", "C")
     view_3d().setFocus()
@@ -1672,11 +1905,15 @@ def test_focus_returns_after_a_tool_opened_by_mouse():
     spot = tree.visualItemRect(tree.currentItem()).center()
     view_3d().setFocus()
     QtTest.keyClick(view_3d(), QtCore.Qt.Key_Shift)  # the user was here before
+    before = QtGui.QCursor.pos()
+    QtGui.QCursor.setPos(tree.viewport().mapToGlobal(spot))  # QtTest leaves it where it was
+    wait(100)
     QtTest.mouseClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     QtTest.mouseDClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     wait(900)
     # Qt on Linux still counts the button as pressed, also in the tests after this
     QtTest.mouseRelease(main, QtCore.Qt.LeftButton)
+    QtGui.QCursor.setPos(before)
     equal(app.mouseButtons() == QtCore.Qt.NoButton, True)
     equal(vimnav.is_editing(), True)
     close_tool("Cancel")
@@ -1917,7 +2154,113 @@ def pick_in_list(entries, value, title):
         ("list_down", 1),
     ):
         at(key(action))
+        shown, row_at = open_list().viewport(), open_list().visualRect(open_list().currentIndex())
+        middle = shown.mapTo(shown.window(), QtCore.QPoint(row_at.center().x(), row_at.top()))
+        # themes hardly mark the row
+        found = shown.window().grab().toImage().pixelColor(middle)
+        equal((title, action, found.name()), (title, action, vimui.accent().name()))
     equal((title, value()), (title, entries[0]))
+
+
+def property_row(objects, label):
+    """Select the objects and put the cursor of the visible property list on a row."""
+    Gui.Selection.clearSelection()
+    for obj in objects:
+        Gui.Selection.addSelection(obj)
+    for _ in range(60):  # FreeCAD fills the list a while after the selection
+        wait(50)
+        view = next(p[1] for p in vimnav._panels() if p[0] == "Properties")
+        view.expandAll()
+        index = view.model().index(0, 0)
+        while index.isValid() and index.data() != label:
+            index = view.indexBelow(index)
+        if index.isValid():
+            break
+    wait(300)
+    view.setFocus()
+    vimnav.allow_keys(view)
+    view.setCurrentIndex(index)
+    equal(view.currentIndex().data(), label)
+    return view
+
+
+def test_escape_restores_a_property():
+    doc = pad_document()
+    pad, things = doc.Pad, [doc.addObject("App::FeaturePython", n) for n in ("Thing", "Twin")]
+    thing = things[0]
+    for obj in things:
+        for kind, name, value in (
+            ("Integer", "Count", 1),
+            ("Float", "Ratio", 1.23456),
+            ("Length", "Size", 1.23456),
+            ("String", "Words", "old"),
+            ("Vector", "Spot", App.Vector(1, 2, 3)),
+        ):
+            obj.addProperty("App::Property" + kind, name, "AA")
+            setattr(obj, name, value)
+    doc.recompute()
+    doc.clearUndos()
+    normal = key("text_normal", "i", "text")
+    for objects, label, name, typed in (
+        ([thing], "Count", "Count", "7"),
+        ([thing], "Ratio", "Ratio", "7"),
+        ([thing], "Size", "Size", "7"),
+        ([thing], "Words", "Words", "xy" + normal),
+        ([thing], "x", "Spot", "7"),
+        (things, "Size", "Size", "7"),
+        ([pad], "Length", "Length", "7"),
+    ):
+        before = [getattr(o, name) for o in objects]
+        view = property_row(objects, label)
+        keys(key("property_edit"), 200)
+        keys(typed, 60)
+        at = (label, len(objects))
+        if label != "Words":  # FreeCAD 26.3 writes text only when the field closes
+            equal((at, [getattr(o, name) for o in objects] == before), (at, False))
+        equal((at, focus() == "PropertyEditor"), (at, False))  # normal mode keeps it open
+        keys("\x1b", 300)
+        after = [getattr(o, name) for o in objects]
+        equal((at, after, app.focusWidget() is view), (at, before, True))
+        equal((at, doc.UndoNames, doc.HasPendingTransaction), (at, [], False))
+        view.setCurrentIndex(view.model().index(0, 0))
+        wait(100)
+        equal((at, [getattr(o, name) for o in objects]), (at, before))
+        equal((at, "Touched" in objects[0].State), (at, False))
+    equal(round(pad.Shape.Volume), 1000)
+
+    # Enter confirms, also from normal mode
+    for typed, words in (("one\r", "one"), ("two" + normal + "\r", "two")):
+        property_row([thing], "Words")
+        keys(key("property_edit"), 200)
+        keys(typed, 200)
+        view_3d().setFocus()
+        wait(200)
+        equal((typed, thing.Words), (typed, words))
+    doc.undo()
+    equal(thing.Words, "one")
+
+    # an expression set in its dialog stays
+    property_row([thing], "Size")
+    keys(key("property_edit"), 200)
+    thing.setExpression("Size", "2 mm + 3 mm")
+    keys("\x1b", 300)
+    equal(len(thing.ExpressionEngine), 1)
+
+
+def test_escape_in_a_property_keeps_the_work_of_a_tool():
+    doc = pad_document()
+    doc.clearUndos()
+    doc.openTransaction("Tool")
+    doc.Pad.Midplane = True
+    property_row([doc.Pad], "Length")
+    keys(key("property_edit"), 200)
+    keys("7", 60)
+    equal(doc.Pad.Length.Value, 7)
+    keys("\x1b", 300)
+    equal((focus(), doc.Pad.Length.Value, doc.Pad.Midplane), ("PropertyEditor", 10, True))
+    equal(doc.HasPendingTransaction, True)
+    doc.commitTransaction()
+    equal(doc.UndoNames, ["Tool"])
 
 
 def test_dropdown_in_the_properties():

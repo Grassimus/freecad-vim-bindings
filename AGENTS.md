@@ -8,11 +8,12 @@ FreeCAD addon that adds vim-style keyboard control. `docs/SPEC.md` says what it 
 ruff check . && ruff format --check .   # lint
 pytest                                  # pure logic, no FreeCAD needed, < 1 s
 python3 tests/gui/run.py                # real FreeCAD in a throwaway profile, ~1 min
-python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name
+python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name; no match also prints 0 failed
 python3 tests/gui/run.py --part 1/2     # half of them; run 2/2 at the same time
 python3 tests/gui/run.py --shortcuts    # only the shortcut comparison
 python3 tests/gui/run.py --config F     # with F as the user's config file; add --no-defaults to test F alone
 python3 scripts/dev_install.py          # link this repo into FreeCAD's Mod folder
+python3 scripts/record_demo.py          # record docs/demo.gif again; needs ffmpeg
 ```
 
 If FreeCAD is not on PATH, set `FREECAD` and `FREECADCMD` to the two programs. On Linux the GUI tests need `xvfb-run`, or `--show`. On Windows, use `py` instead of `python3`; FreeCAD is found in its install folder, and the tests open a real window.
@@ -58,6 +59,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 - Whenever the main window is activated, e.g. after a dialog, Qt's document area takes the focus. FreeCAD also moves the focus before it opens a tool. `NavFilter.acted` is where the user last was, and `go_back` returns there. Windows may activate the window late, so `restore_focus` watches for half a second. Selecting an object in the tree also visits the 3D view and comes back, so `NavFilter.explicit` must be kept with `allow_keys`.
 - A number field hands over its value when it loses the focus. Focus the Cancel button before pressing it by code, or the value is written after the tool was cancelled.
 - In the property editor, emit `activated` instead of calling `view.edit()`, or the change cannot be undone and nothing can be edited afterwards.
+- Qt puts its own event filter before ours each time a property field writes its value. `PropertyField` puts ours first again.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
 - A rename starts with the whole name selected, so with `jj` mapped, the first `j` overwrites it. `InsertKeys.take_back` restores it.
