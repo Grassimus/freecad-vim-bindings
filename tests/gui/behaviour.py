@@ -29,6 +29,7 @@ from freecad.vim_bindings import (  # noqa: E402
     vimpick,
     vimprefs,
     vimsheet,
+    vimtree,
     vimui,
 )
 
@@ -865,10 +866,17 @@ def test_tree_search_colours_the_matching_letters():
     group.addObject(doc.HHHH)
     wait(300)
     tree = tree_at("Lid")
+    old = tree.font()
+    font = QtGui.QFont(old)  # not the application's, and without coloured edges
+    font.setPixelSize(16)
+    font.setStyleStrategy(QtGui.QFont.NoAntialias)
+    tree.setFont(font)
 
     def item(label):
         match = QtCore.Qt.MatchExactly | QtCore.Qt.MatchRecursive
         return tree.findItems(label, match)[-1]
+
+    used = set()  # colours of matching letters
 
     def ink(label):
         """The pixels of an item that are not background, and the matching letters."""
@@ -878,8 +886,11 @@ def test_tree_search_colours_the_matching_letters():
         spots = [(x, y) for x in range(image.width()) for y in range(image.height())]
         colours = {spot: image.pixelColor(*spot).getRgb()[:3] for spot in spots}
         back = max(set(colours.values()), key=list(colours.values()).count)
-        rgb = [vimui.match_colour([c / 255 for c in back], label == "HHH").getRgb()[:3]]
-        near = [s for s in spots if max(abs(a - b) for a, b in zip(colours[s], rgb[0])) < 30]
+        for matches in tree.findChildren(vimtree.Matches):
+            used.update(c.getRgb()[:3] for c in matches.colours.values())
+        near = [
+            s for s in spots for c in used if max(abs(a - b) for a, b in zip(colours[s], c)) < 30
+        ]
         return {s for s in spots if colours[s] != back}, near
 
     equal(ink("HHH")[1], [])
@@ -896,6 +907,7 @@ def test_tree_search_colours_the_matching_letters():
         equal((label, near, len(was ^ now) <= len(now) // 10), (label, [], True))
     keys("/hh\r", 100)
     equal((focus(), ink("HHH")[1], ink("HHHH")[1]), ("TreeWidget", [], []))
+    tree.setFont(old)
 
 
 def test_shift_does_not_extend_the_selection():

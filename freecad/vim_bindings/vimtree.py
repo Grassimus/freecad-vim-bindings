@@ -397,6 +397,7 @@ class Matches(QtGui.QWidget):
         view, style = self.view, self.view.style()
         option = QtGui.QStyleOptionViewItem()
         option.initFrom(view)
+        option.font = view.font()  # a theme may give the tree its own
         option.widget, option.rect = view, view.visualRect(index)
         high = view.iconSize().height()
         if high <= 0:
