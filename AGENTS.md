@@ -8,7 +8,7 @@ FreeCAD addon that adds vim-style keyboard control. `docs/SPEC.md` says what it 
 ruff check . && ruff format --check .   # lint
 pytest                                  # pure logic, no FreeCAD needed, < 1 s
 python3 tests/gui/run.py                # real FreeCAD in a throwaway profile, ~1 min
-python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name
+python3 tests/gui/run.py -k tree        # only GUI tests with "tree" in the name; no match also prints 0 failed
 python3 tests/gui/run.py --part 1/2     # half of them; run 2/2 at the same time
 python3 tests/gui/run.py --shortcuts    # only the shortcut comparison
 python3 tests/gui/run.py --config F     # with F as the user's config file; add --no-defaults to test F alone
