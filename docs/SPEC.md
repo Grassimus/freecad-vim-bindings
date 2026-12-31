@@ -67,7 +67,12 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
 - In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value. A value with a dropdown list gets the list keys described under Tasks.
-- `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
+- In the field of a property, Enter keeps the new value. Esc brings the old one back and leaves no undo step; text fields first go to normal mode. In a number field, which has no modes, one Esc is enough. An expression accepted in its own dialog stays. In the View tab, Esc still keeps the typed value.
+- `v` or `V` starts a range; `Esc`, `v` or `V` ends it. `Space` never selects.
+- `m` marks the current item, or takes the mark away. The marks are FreeCAD's selection. While there are marks, the keys that move and `/ n N` move only the cursor, which has a frame, and the status bar shows MARK.
+- With marks, `v` adds a range to them, and ending the range keeps it marked. `m` in a range marks the whole range.
+- Copying, cutting, showing or hiding, `:s` and the leader keys act on all marked items. `o` and `cc` act on the item at the cursor.
+- `Esc` takes all marks away and selects the current item. A command, a click, a selection in the 3D view and another document end marking, too. Without marks, `Esc` is FreeCAD's.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
 - `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
 - If a copy would break a body, or nothing around the selected object can hold it, the result is FreeCAD's own paste. At the top level of a document, copies always go to the bottom: FreeCAD offers no way to change that order.
@@ -266,6 +271,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-30 | `Space` never selects in the tree | `v` already selects ranges. |
+| 2026-12-31 | `m` marks single items in the tree, and the marks are FreeCAD's selection | `m` marks files in vim's netrw. Without a second list, every command works on the marks. |
 | 2026-12-30 | The defaults are vim's own keys | Personal keys belong in the config file, and FreeCAD keeps `Space`. |
 | 2026-12-30 | Esc leaves insert mode first and cancels second | It is vim's key. A mapping can restore cancelling at once. |
 | 2026-12-30 | `Space` may be the leader everywhere, also in sketches | The searches are needed there, and showing or hiding objects is not. |

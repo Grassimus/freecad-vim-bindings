@@ -344,6 +344,12 @@ def watch(editor):
         _filter.attach(None, editor)
 
 
+def stay_first(editor):
+    """Qt puts its own filter before ours whenever it saves the value of a list's field."""
+    if editor.property("vim_mode") is not None:
+        editor.installEventFilter(_filter)
+
+
 def install():
     global _filter
     if _filter is None:
