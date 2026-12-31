@@ -187,6 +187,8 @@ class TaskKeys(QtCore.QObject):
         if k == "esc":
             if combo is not None:
                 combo.hidePopup()
+                if QtGui.QApplication.focusWidget() is w:  # macOS leaves it there
+                    combo.setFocus(Qt.PopupFocusReason)
             else:
                 self.enter(panel)
         elif k == "/":

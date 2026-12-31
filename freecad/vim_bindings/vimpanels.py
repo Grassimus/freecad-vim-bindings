@@ -45,17 +45,28 @@ def find(name):
     return dock
 
 
+def to_front(dock):
+    dock.raise_()
+    main = Gui.getMainWindow()
+    if not main.tabifiedDockWidgets(dock):
+        return
+    for bar in main.findChildren(QtGui.QTabBar):  # raise_ is not enough on macOS
+        titles = [bar.tabText(i) for i in range(bar.count())]
+        if bar.parent() is main and dock.windowTitle() in titles:
+            bar.setCurrentIndex(titles.index(dock.windowTitle()))
+
+
 def show(dock):
     global _hiding
     _hiding = None
     if dock.isHidden():
         dock.show()
         if not in_overlay(dock):
-            dock.raise_()
+            to_front(dock)
     elif in_overlay(dock):
         dock.toggleViewAction().trigger()  # FreeCAD unfolds it
     else:
-        dock.raise_()
+        to_front(dock)
 
 
 def toggle(name, leave):
@@ -74,6 +85,7 @@ def toggle(name, leave):
             if not on_screen(focus):
                 leave()  # it was in a panel that is now behind this one
             elif now is not focus and (now is None or dock.isAncestorOf(now)):
+                focus.activateWindow()  # on macOS, a floating panel is active now
                 focus.setFocus(QtCore.Qt.OtherFocusReason)
         except RuntimeError:
             pass  # closed in the meantime

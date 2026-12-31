@@ -223,4 +223,10 @@ def test_conflicts():
     ],
 )
 def test_shortcuts_of_freecad(text, expected):
-    assert keychanges.shortcut_keys(text) == expected
+    assert keychanges.shortcut_keys(text, mac=False) == expected
+
+
+def test_shortcuts_of_freecad_on_macos():
+    assert keychanges.shortcut_keys("Ctrl+S", mac=True) == ()  # Command
+    assert keychanges.shortcut_keys("Meta+S", mac=True) == ("<C-s>",)  # Control
+    assert keychanges.shortcut_keys("V, Shift+F", mac=True) == ("v", "F")
