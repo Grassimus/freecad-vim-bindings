@@ -16,6 +16,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `Ctrl+w` then `h j k l`, or `Ctrl+h j k l` | move between tree, properties, tasks and 3D view |
 | `Esc` | insert to normal mode in any text field; again: cancel |
 | `cc`, `dd`, `yy`, `p`, `v` | in the tree: rename, cut, copy, paste, select a range |
+| `m` | in the tree: mark single items, to cut or copy them together |
 | `Ctrl+q` | leave a sketch, or cancel a tool (Windows only; elsewhere, map `fc.leave_editing`) |
 | `\\` | switch document |
 | `\sf` | find and open a file |

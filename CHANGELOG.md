@@ -21,6 +21,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
 - Text fields in normal mode have the accent colour, with readable text in light and dark themes.
+- `m` in the tree marks items that are not next to each other. `v` adds a range, `Esc` clears the marks.
 - The tree's `/` and `?` search colours the matching letters.
 - `:set timeoutlen=` and `:set startmode=`.
 

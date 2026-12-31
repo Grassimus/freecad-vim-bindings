@@ -18,7 +18,6 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 
 ## Later
 
-- Selecting tree items that are not next to each other. Agree on the keys first.
 - `p` at the top level of a document still pastes at the bottom, because FreeCAD does not let Python change that order.
 - `Esc` in a property of the View tab keeps the typed value.
 - Test FreeCAD versions older than 1.1.1, if they are worth supporting, then lower `freecadmin`.
