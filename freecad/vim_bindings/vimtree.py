@@ -288,12 +288,12 @@ class TreeKeys(QtCore.QObject):
         if self.combo is None:
             return
         view, explicit, self.combo = self.combo[1], self.nav.explicit, None
+        acted = self.nav.acted
 
         def finish():
-            focus = QtGui.QApplication.focusWidget()  # none if the field is gone
+            if self.nav.acted is not acted:
+                return  # the user went on
             try:
-                if focus is not None and focus is not view and not view.isAncestorOf(focus):
-                    return  # the user went on
                 view.setFocus(Qt.OtherFocusReason)  # also closes the field
                 self.nav.allow_keys(explicit)
             except RuntimeError:
