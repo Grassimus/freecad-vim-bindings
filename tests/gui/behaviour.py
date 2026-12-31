@@ -1904,7 +1904,11 @@ def test_dropdown_in_the_properties():
             keys("^j", 100)
         equal(focus(), "PropertyEditor")
         view = app.focusWidget()
-        view.setCurrentIndex(view.model().index(0, 0, view.model().index(0, 0)))
+        for _ in range(60):  # FreeCAD fills the list a while after the selection
+            view.setCurrentIndex(view.model().index(0, 0, view.model().index(0, 0)))
+            if view.currentIndex().data() == "Fruit":
+                break
+            wait(50)
         equal(view.currentIndex().data(), "Fruit")
 
         def again():
@@ -2370,7 +2374,9 @@ def test_config_none_window_keys():
     use_config("")
     document("A")
     view_3d().setFocus()
-    keys("^wh", 100)
+    # on Linux, Ctrl+W closes the window, and FreeCAD's shortcuts win in the 3D view
+    taken = any(a.shortcut().toString() == "Ctrl+W" for a in main.findChildren(QtGui.QAction))
+    keys("^h" if taken else "^wh", 100)
     equal(focus() in ("TreeWidget", "PropertyEditor"), True)
     tree_at("A")
     keys("^wj", 100)
