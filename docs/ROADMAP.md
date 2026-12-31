@@ -4,9 +4,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ## 0.1.0: first public release
 
-### 8. Show it in the README
-- [ ] A GIF of about 15 seconds: rename, panel movement, `\sf`, `:w`.
-
 ### 9. Release
 - [ ] CI is green on `main`, and the CHANGELOG has a date.
 - [ ] The addon installs in a clean profile through a custom repository in the Addon Manager.
