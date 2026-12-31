@@ -616,7 +616,7 @@ class CommandLine(QtGui.QFrame):
         self.setAttribute(Qt.WA_StyledBackground)
         self.setStyleSheet(
             "#VimCommandLine {background: %s; border-top: 1px"
-            " solid %s;}" % (main.palette().window().color().name(), vimui.accent().name())
+            " solid %s;}" % (vimui.window_colour().name(), vimui.accent().name())
         )
         self.at, self.closing = len(_history), False
         self.list = QtGui.QListWidget()
