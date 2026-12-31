@@ -21,10 +21,13 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
 - Text fields in normal mode have the accent colour, with readable text in light and dark themes.
+- `m` in the tree marks items that are not next to each other. `v` adds a range, `Esc` clears the marks.
 - The tree's `/` and `?` search colours the matching letters.
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- Focus ring, cursors and matching letters are readable in light themes such as Catppuccin Latte and FreeCAD Light. The current entry of an open dropdown list has a frame.
+- `Esc` in a number or text property brings the old value back and leaves no undo step.
 - The file search opens IGES files, and DXF files without a settings dialog.
 - Changing a property with the keyboard can be undone, and works more than once.
 - In FreeCAD 26.3, `Ctrl+q` and opening another object keep the changes of a sketch. They pressed Cancel there.
