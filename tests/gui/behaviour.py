@@ -1543,7 +1543,7 @@ def copied(action, name, typed="yy"):
         keys(key("text_normal", "i", "picker"), 60)
     picker.results.setCurrentRow([row[0].split("\t")[0] for row in picker.rows].index(name))
     if typed == "^\r":
-        QtTest.keyClick(picker.prompt, QtCore.Qt.Key_Return, QtCore.Qt.ControlModifier)
+        QtTest.keyClick(picker.prompt, QtCore.Qt.Key_Return, CONTROL)
     else:
         keys(typed, 60)
     wait(150)
