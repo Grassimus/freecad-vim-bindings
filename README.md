@@ -37,7 +37,7 @@ Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
 
 1. In FreeCAD, open **Edit → Preferences → Addon Manager**.
 2. Add `https://github.com/Grassimus/freecad-vim-bindings` with branch `main` as a custom repository.
-3. Install **Vim Bindings** from **Tools → Addon Manager** and restart.
+3. Open **Tools → Addon Manager**, install `freecad-vim-bindings` and restart FreeCAD.
 
 ## Settings
 

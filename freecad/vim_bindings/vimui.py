@@ -88,7 +88,7 @@ def show_mode(text):
     if _label is None:
         _label = QtGui.QLabel()
         _label.setObjectName("VimMode")
-        Gui.getMainWindow().statusBar().insertPermanentWidget(0, _label)
+        Gui.getMainWindow().statusBar().addPermanentWidget(_label)
     _label.setVisible(bool(text))
     if text and text != _label.text():
         _label.setText(text)
