@@ -418,7 +418,13 @@ class NavFilter(QtCore.QObject):
         self.explicit = container if name != "View" else None
         target.setFocus(Qt.ShortcutFocusReason)
         if vimtree.is_list(target) and not target.currentIndex().isValid():
-            target.setCurrentIndex(target.model().index(0, 0))
+            chosen = target.selectionModel().selectedRows()
+            if chosen:  # in the 3D view: keep it
+                target.selectionModel().setCurrentIndex(
+                    chosen[0], QtCore.QItemSelectionModel.NoUpdate
+                )
+            else:
+                target.setCurrentIndex(target.model().index(0, 0))
             self.allow_keys(container if name != "View" else None)
         if self.in_tasks(target):
             self.tasks.enter(container)
