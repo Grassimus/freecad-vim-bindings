@@ -22,7 +22,7 @@ jobs:
 
   freecad:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -38,11 +38,13 @@ jobs:
           create-args: -c conda-forge freecad=${{ matrix.freecad }}
           cache-environment: true
       - run: sudo apt-get update && sudo apt-get install -y xvfb openbox libegl1 libgl1
-      - run: python tests/gui/run.py
+      - run: python tests/gui/run.py --part 1/2
+      - run: python tests/gui/run.py --part 2/2
+      - run: python tests/gui/run.py --shortcuts
 
   macos:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash -el {0}
@@ -53,4 +55,7 @@ jobs:
           environment-name: freecad
           create-args: -c conda-forge freecad=26.3
           cache-environment: true
-      - run: python tests/gui/run.py
+      # one after the other: a Mac has only one active program
+      - run: python tests/gui/run.py --part 1/2
+      - run: python tests/gui/run.py --part 2/2
+      - run: python tests/gui/run.py --shortcuts
