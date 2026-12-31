@@ -7,7 +7,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 
 
 
-<!-- TODO: GIF, see docs/ROADMAP.md -->
+![FreeCAD used with the keyboard: cc renames a part in the tree, Ctrl+l and Ctrl+h move between the tree and the 3D view, :w saves, and \\sf finds and opens another file.](docs/demo.gif)
 
 ## Keys
 
