@@ -1810,7 +1810,11 @@ def test_dropdown_in_the_properties():
             keys("^j", 100)
         equal(focus(), "PropertyEditor")
         view = app.focusWidget()
-        view.setCurrentIndex(view.model().index(0, 0, view.model().index(0, 0)))
+        for _ in range(60):  # FreeCAD fills the list a while after the selection
+            view.setCurrentIndex(view.model().index(0, 0, view.model().index(0, 0)))
+            if view.currentIndex().data() == "Fruit":
+                break
+            wait(50)
         equal(view.currentIndex().data(), "Fruit")
 
         def again():
