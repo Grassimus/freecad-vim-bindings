@@ -1498,6 +1498,128 @@ def test_search_formulas_in_the_document():
     equal(len(doc.S.Geometry), points + 1)
 
 
+def copied(action, name, typed="yy"):
+    """Copy the path of the row with this name. Says whether the dialog has closed."""
+    app.clipboard().setText("before")
+    keys(key(action), 100)
+    for _ in range(60):
+        if dialog():
+            break
+        wait(50)
+    picker = dialog()
+    picker.results.setCurrentRow([row[0].split("\t")[0] for row in picker.rows].index(name))
+    if typed == "^\r":
+        QtTest.keyClick(picker.prompt, QtCore.Qt.Key_Return, QtCore.Qt.ControlModifier)
+    else:
+        keys(key("text_normal", "i", "picker") + typed, 60)
+    wait(150)
+    closed = dialog() is None
+    while dialog():
+        keys("\x1b", 60)
+    wait(100)
+    return app.clipboard().text(), closed
+
+
+def test_copy_the_path_of_a_formula():
+    doc = document("Other")
+    box = doc.addObject("Part::Box", "Box")
+    box.setExpression("Placement.Base.x", "3 mm")
+    box.setExpression("Length", "4 mm")
+    unit = doc.addObject("Part::Box", "mm")  # FreeCAD cannot read this name
+    unit.Label = 'my \\ "box"'
+    unit.setExpression("Height", "6 mm")
+    rival = doc.addObject("Part::Box", "Rival")
+    rival.Label = "Box"
+    box.Label, rival.Label = "it's a box", "Box"  # the label of one is the name of the other
+    sheet = doc.addObject("Spreadsheet::Sheet", "Sheet")
+    for cell, text in (("A1", "20 mm"), ("B2", "=A1 / 2"), ("C3", "")):
+        sheet.set(cell, text)
+    sheet.setAlias("A1", "width")
+    sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+    sketch.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(10, 0, 0)), False)
+    sketch.addGeometry(Part.LineSegment(App.Vector(20, 5, 0), App.Vector(31, 12, 0)), False)
+    for n, name in enumerate(("level", "Width", "", "my height", "cm")):
+        sketch.addConstraint(
+            (
+                Sketcher.Constraint("Horizontal", 0),
+                Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10),
+                Sketcher.Constraint("DistanceX", 1, 1, 1, 2, 11),
+                Sketcher.Constraint("DistanceY", 1, 1, 1, 2, 7),
+                Sketcher.Constraint("DistanceX", 0, 1, 1, 1, 20),
+            )[n]
+        )
+        if name:
+            sketch.renameConstraint(n, name)
+    values = doc.addObject("App::VarSet", "VarSet")
+    values.addProperty("App::PropertyLength", "Depth", "Base")
+    values.addProperty("App::PropertyVector", "Offset", "Base")
+    values.addProperty("App::PropertyLength", "Twice", "Base")
+    values.Depth, values.Offset = 7, App.Vector(1, 2, 3)
+    values.setExpression("Twice", "Depth * 2")
+    doc.recompute()
+    wait(300)
+    view_3d().setFocus()
+    equal(
+        sorted(row for row in found_rows("formulas") if row[0].endswith("VarSet")),
+        [
+            ("Depth\t\tVarSet", "7.00 mm"),
+            ("Offset\t\tVarSet", "Vector (1.0, 2.0, 3.0)"),
+            ("Twice\tDepth * 2\tVarSet", "14.00 mm"),
+        ],
+    )
+    for name, text, value in (
+        ("Width", "Sketch.Constraints.Width", 10),
+        ("my height", "Sketch.Constraints[3]", 7),
+        ("cm", "Sketch.Constraints[4]", 20),
+        ("Length", "Box.Length", 4),
+        ("Placement.Base.x", "Box.Placement.Base.x", 3),
+        ("Height", '<<my \\\\ "box">>.Height', 6),
+        ("A1 width", "Sheet.width", 20),
+        ("B2", "Sheet.B2", 10),
+        ("Depth", "VarSet.Depth", 7),
+        ("Twice", "VarSet.Twice", 14),
+    ):
+        equal(copied("formulas", name), (text, True))
+        equal((status(), focus()), ("Copied " + text, "View3DInventorViewer"))
+        doc.Other.setExpression("Length", text)
+        doc.recompute()
+        equal((name, round(doc.Other.Length.Value, 6)), (name, value))
+        doc.Other.setExpression("Length", None)
+    equal(copied("formulas", "Offset", "^\r"), ("VarSet.Offset", True))
+    equal(doc.Other.evalExpression("VarSet.Offset"), App.Vector(1, 2, 3))
+    equal(copied("formulas", "level"), ("before", False))  # it has no value
+    equal("Nothing copied" in status(), True)
+    Gui.Selection.addSelection(sketch)
+    wait(300)
+    equal(copied("formulas_sketch", "Constraint3", "^\r"), ("Sketch.Constraints[2]", True))
+    equal(doc.Other.evalExpression("Sketch.Constraints[2]").Value, 11)
+
+
+def test_copy_only_works_in_the_formula_searches():
+    document("A", "B")
+    view_3d().setFocus()
+    for action, name in (("objects", "A"), ("commands", None), ("documents", "T"), ("keys", None)):
+        for typed in ("yy", "^\r"):
+            if name is None:
+                keys(key(action), 200)
+                name = dialog().rows[0][0].split("\t")[0]
+                equal("copy" in dialog().info.text(), False)
+                keys("\x1b\x1b", 60)
+                wait(100)
+            equal((action, copied(action, name, typed)), (action, ("before", False)))
+    doc = App.ActiveDocument
+    values = doc.addObject("App::VarSet", "VarSet")
+    for name in ("One", "Two"):
+        values.addProperty("App::PropertyLength", name)
+    keys(key("formulas") + key("text_normal", "i", "picker"), 200)
+    picker = dialog()
+    equal("Ctrl+Enter: copy the path" in picker.info.text(), True)
+    keys("yj", 60)  # y waits for another y, and any other key does its job
+    equal((dialog() is picker, picker.results.currentRow()), (True, 1))
+    keys("y" + key("picker_first") + "q", 100)
+    equal((dialog(), app.clipboard().text()), (None, "before"))
+
+
 def test_search_reveals_a_document():
     document("A")
     App.newDocument("Second")

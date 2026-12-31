@@ -112,7 +112,10 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - The matched letters have the complementary colour of the accent colour, made lighter or darker where it would be hard to read.
 - Enter opens the result: a file, a document, or an object as a double-click in the tree does. An object that cannot be opened is shown in the tree. `Shift+Enter` only shows an object or an open document in the tree. The search dialog names both keys.
 - If a sketch is open, opening another object closes it and keeps its changes. Another open tool is cancelled, and the status bar says so. With `:set noautocancel` it stays open instead, and a message asks to finish it first.
-- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, and constraints and cells that have only a name.
+- The formula searches match the formula, the name and the object, and show the value. `<leader>se` lists constraints that have a name, a formula or a value. `<leader>sE` lists formulas of constraints, properties and spreadsheet cells, constraints and cells that have only a name, and the properties that the user added to a VarSet.
+- `Ctrl+Enter`, or `yy` in normal mode, copies the path of the value in a formula search, such as `Sketch.Constraints.Width`, `Pad.Length` or `Sheet.width`. The dialog closes, and the status bar shows what was copied. Paste it after `=` in a number field.
+- The path has the object's internal name, because a label may not be unique. If FreeCAD cannot read the internal name, e.g. `S` or `mm`, it has the label: `<<My box>>.Length`. A constraint without a name, or with one that FreeCAD cannot read, has its number: `Sketch.Constraints[3]`. The numbers start at 0, so this is Constraint4. FreeCAD evaluates each path before it is copied.
+- If no expression can refer to the row, e.g. a constraint without a value, the status bar says so, the dialog stays open and nothing is copied. In the other searches, both keys do nothing, and only the formula searches name the key.
 - Enter on a constraint selects it and makes it visible in the 3D view. A sketch that is open stays open. Enter on a cell opens its spreadsheet there.
 - File search starts in the first of these that applies: the `:cd` folder, the folder FreeCAD was started from (unless that is home), the active document's folder, the last used folder. Backspace on an empty query goes up one.
 
@@ -281,6 +284,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | `<leader>e` and `<leader>t` toggle panels | `\` is the leader. `<leader>e` is the file explorer in many nvim setups, and `<leader>t` the "[T]oggle" group in kickstart.nvim. |
 | 2026-12-30 | Enter expands or collapses in the tree, `o` opens | Enter is for moving through the tree, `o` for opening. |
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
+| 2026-12-31 | A copied path has the internal name of the object, not its label | FreeCAD finds nothing if two objects share the label. |
 | 2026-12-31 | Require FreeCAD 1.1.0, not 1.0 | All tests pass in 1.1.0. In 1.0.0 a third of them fail. Among other things, Tasks and Model share one tabbed panel there, and an opened spreadsheet does not get the focus. The official 1.0.2 uses Qt 5, which is untested. |
 
 Add a row when a decision changes what users see or how the code is built.

@@ -14,6 +14,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `Enter` in an object search opens the object, and `Shift+Enter` shows it in the tree. `:set noautocancel` keeps an open tool.
 - Search results are a table: name first, details in aligned, dimmer columns. The matching letters have the complementary colour of the accent colour.
 - Find a formula by fuzzy search: `<leader>se` in the open sketch, `<leader>sE` in the whole document.
+- `Ctrl+Enter`, or `yy` in normal mode, copies the path of a constraint, property or cell in these searches, to paste into another formula. `<leader>sE` also lists the properties of VarSets.
 - `<leader>e` goes to the selection in the tree, or hides the Model panel. `<leader>tt`, `tc`, `tr` and `ts` show or hide Tasks, Python console, Report view and Selection view.
 - `p` in the tree pastes next to the selected object, in the same folder, part or body.
 - `Enter` in the tree expands and collapses; `o` opens.

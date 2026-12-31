@@ -21,7 +21,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `\\` | switch document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
-| `\se`, `\sE` | find a constraint in this sketch, a formula in the document |
+| `\se`, `\sE` | find a constraint in this sketch, a formula in the document; `Ctrl+Enter` or `yy` copies its path, to paste after `=` |
 | `\e` | go to the model tree, or hide it |
 | `\tt`, `\tc`, `\tr`, `\ts` | show or hide Tasks, Python console, Report view, Selection view |
 | `\pp`, `\pk`, `\bc`, ... | Pad, Pocket, Cut and FreeCAD's other tools, grouped by workbench |
