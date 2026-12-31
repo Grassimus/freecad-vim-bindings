@@ -370,6 +370,8 @@ class NavFilter(QtCore.QObject):
     def attach(self, old, new):
         if old is not None:
             self.remember_focus(old, new)
+        if self.tasks.dropdown is not None and (new is None or vimtasks.dropdown_of(new) is None):
+            self.tree.dropdown_closed()
         if new is None:
             return
         self.watch_tool()
@@ -380,9 +382,7 @@ class NavFilter(QtCore.QObject):
             new.setProperty("vim_nav", True)
             new.installEventFilter(self)
         self.tasks.searching = None
-        if old is not None and vimtasks.dropdown_of(old) is new:
-            self.tree.dropdown_closed(new)
-        vimtasks.show_chosen(new)
+        self.tasks.dropdown_shown(new)
         if self.explicit is not None and vimtasks.dropdown_of(new) is None:
             try:
                 if not (new is self.explicit or self.explicit.isAncestorOf(new)):
@@ -613,7 +613,8 @@ class NavFilter(QtCore.QObject):
 
     def dropdown_key(self, w, key, press, ev):
         """Keys of an open dropdown list. The others search in it, as in Qt."""
-        used = self.tasks.searching is not w and self.panel_key(w, key, press, ev, None)
+        ours = self.tasks.searching is not w or key == "<Esc>"
+        used = ours and self.panel_key(w, key, press, ev, None)
         if not press and (used or len(key) == 1):
             ev.accept()  # not a shortcut of FreeCAD
         return used

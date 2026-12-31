@@ -280,14 +280,17 @@ class TreeKeys(QtCore.QObject):
         except RuntimeError:
             pass  # closed in the meantime
 
-    def dropdown_closed(self, combo):
-        """Back to the properties once the list of this field is closed."""
-        if self.combo is None or self.combo[0] is not combo:
+    def dropdown_closed(self):
+        """Back to the properties once the list of a field is closed."""
+        if self.combo is None:
             return
         view, explicit, self.combo = self.combo[1], self.nav.explicit, None
 
         def finish():
+            focus = QtGui.QApplication.focusWidget()  # none if the field is gone
             try:
+                if focus is not None and focus is not view and not view.isAncestorOf(focus):
+                    return  # the user went on
                 view.setFocus(Qt.OtherFocusReason)  # also closes the field
                 self.nav.allow_keys(explicit)
             except RuntimeError:
