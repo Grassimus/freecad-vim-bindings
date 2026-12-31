@@ -55,12 +55,12 @@ def show_chosen(w):
         w.setCurrentIndex(w.model().index(row, column, w.rootIndex()))
 
 
-def reject_button():
-    """Cancel or Close of the open tool. Every tool of FreeCAD has one of them."""
+def closing_button(role=QtGui.QDialogButtonBox.RejectRole):
+    """Cancel or Close of the open tool, which every tool has, or its OK."""
     for box in Gui.getMainWindow().findChildren(QtGui.QDialogButtonBox):
         if panel_of(box) is not None:
             for button in box.buttons():
-                if box.buttonRole(button) == QtGui.QDialogButtonBox.RejectRole:
+                if box.buttonRole(button) == role:
                     return button if button.isEnabled() else None
     return None
 

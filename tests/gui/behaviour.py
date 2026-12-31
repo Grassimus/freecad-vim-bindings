@@ -1365,6 +1365,10 @@ def test_picker_colours_the_matching_letters():
         vimpick.pick_object()
         wait(200)
         picker = dialog()
+        font = picker.results.font()  # thin letters may be all smoothed edges
+        font.setPixelSize(28)
+        font.setBold(True)
+        picker.results.setFont(font)
         try:
             if sheet:  # the text colours depend on it
                 equal(picker.table.back.name(), "#ffffff")
@@ -1652,6 +1656,9 @@ def test_focus_returns_after_a_tool_opened_by_mouse():
     QtTest.mouseClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     QtTest.mouseDClick(tree.viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, spot)
     wait(900)
+    # Qt on Linux still counts the button as pressed, also in the tests after this
+    QtTest.mouseRelease(main, QtCore.Qt.LeftButton)
+    equal(app.mouseButtons() == QtCore.Qt.NoButton, True)
     equal(vimnav.is_editing(), True)
     close_tool("Cancel")
     equal(app.focusWidget() is tree, True)
@@ -1796,6 +1803,19 @@ def test_entering_a_tree_without_a_current_row_in_a_sketch():
     equal((focus(), vimnav.explicit() is tree), ("TreeWidget", True))
     keys("ggj", 60)
     equal(current_item(), "Other")
+
+
+def test_entering_a_tree_without_a_current_row_keeps_the_selection():
+    doc = pad_document()
+    tree = tree_at("Pad")
+    view_3d().setFocus()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Other)
+    wait(300)
+    tree.selectionModel().setCurrentIndex(QtCore.QModelIndex(), QtCore.QItemSelectionModel.NoUpdate)
+    vimnav.move_focus(view_3d(), "h")
+    wait(200)
+    equal((focus(), selected(), current_item()), ("TreeWidget", ["Other"], "Other"))
 
 
 def test_only_the_entered_panel_gets_the_keys_in_a_sketch():
