@@ -99,24 +99,15 @@ class _Columns(QtGui.QStyledItemDelegate):
             bool(option.state & State.State_Active),
         )
         if key not in self.colours:
-            sample = QtGui.QStyleOptionViewItem(option)
-            sample.rect = QtCore.QRect(0, 0, 40, 20)
-            image = QtGui.QImage(40, 20, QtGui.QImage.Format_RGB32)
-            image.fill(self.back or option.palette.base().color())
-            painter = QtGui.QPainter(image)
-            self.list.style().drawControl(State.CE_ItemViewItem, sample, painter, self.list)
-            painter.end()
-            back = image.pixelColor(20, 10).getRgbF()[:3]
+            back = vimui.item_back(self.list, option, self.back)
             palette = option.palette
             usual = [palette.highlightedText(), palette.text()][not selected :]
             usual = [brush.color().getRgbF()[:3] for brush in usual] + [(0, 0, 0), (1, 1, 1)]
             text = next(c for c in usual if table.contrast(c, back) >= 4)
             dim = tuple(0.65 * t + 0.35 * b for t, b in zip(text, back))
-            match = table.complement(vimui.accent().getRgbF()[:3])
-            # more contrast on the selected row would leave nearly white, like the name
-            match = table.readable(match, back, 3 if selected else 4.5)
             self.colours[key] = [
-                QtGui.QColor.fromRgbF(*c) for c in (text, table.readable(dim, back, 4), match)
+                *(QtGui.QColor.fromRgbF(*c) for c in (text, table.readable(dim, back, 4))),
+                vimui.match_colour(back, selected),
             ]
         return self.colours[key]
 
@@ -139,31 +130,17 @@ class _Columns(QtGui.QStyledItemDelegate):
             start, end = spans[n] if n < len(spans) else (0, 0)
             inside = [p - start for p in places if start <= p < end]
             area = QtCore.QRect(x, option.rect.top(), width, option.rect.height())
-            self.write(painter, area, text, inside, dim if n else name, match)
+            vimui.write(
+                painter,
+                area,
+                text,
+                inside,
+                dim if n else name,
+                match,
+                self.list.font(),
+                Qt.ElideMiddle,
+            )
             x += width + self.GAP
-
-    def write(self, painter, area, text, places, colour, match):
-        font = self.list.font()
-        shown = QtGui.QFontMetrics(font).elidedText(text, Qt.ElideMiddle, area.width())
-        layout = QtGui.QTextLayout(shown, font)
-        ranges = []
-        for p in table.moved(places, text, shown):
-            part = QtGui.QTextLayout.FormatRange()
-            part.start = len(shown[:p].encode("utf-16-le")) // 2  # as Qt counts
-            part.length = len(shown[p].encode("utf-16-le")) // 2
-            part.format.setForeground(match)
-            ranges.append(part)
-        layout.setFormats(ranges)
-        layout.beginLayout()
-        line = layout.createLine()
-        layout.endLayout()
-        if not line.isValid():
-            return
-        painter.save()
-        painter.setPen(colour)
-        top = area.top() + (area.height() - line.height()) / 2
-        layout.draw(painter, QtCore.QPointF(area.left(), top))
-        painter.restore()
 
 
 class Picker(QtGui.QDialog):
@@ -263,7 +240,7 @@ class Picker(QtGui.QDialog):
 
     def set_normal(self, normal):
         self.normal = normal
-        self.prompt.setStyleSheet(vimline.NORMAL_STYLE if normal else "")
+        self.prompt.setStyleSheet(vimline.normal_style() if normal else "")
         vimui.show_mode("NORMAL" if normal else "INSERT")
 
     def move(self, step):

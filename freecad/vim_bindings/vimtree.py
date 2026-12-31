@@ -5,6 +5,7 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
 from . import vimpaste, vimui
+from .fuzzy import occurrences
 
 Qt = QtCore.Qt
 QItemSelectionModel = QtCore.QItemSelectionModel
@@ -354,14 +355,77 @@ class TreeKeys(QtCore.QObject):
             order = order[1:] + order[:1]
         if not forward:
             order = order[-2::-1] + order[-1:] if skip_start else order[:1] + order[:0:-1]
-        fold = self.query == self.query.lower()
         for i in order:
-            text = str(i.data() or "")
-            if self.query in (text.lower() if fold else text):
+            if occurrences(self.query, str(i.data() or "")):
                 view.scrollTo(i)  # also expands its parents
                 self.goto(view, i)
                 return
         vimui.message("Not found: " + self.query)
+
+
+class Matches(QtGui.QWidget):
+    """Lies over the tree and paints the matching letters again, in colour.
+
+    Qt repaints it whenever the tree below changes, scrolls or is rebuilt.
+    """
+
+    def __init__(self, view):
+        window, port = view.window(), view.viewport()
+        corner = port.mapTo(window, port.rect().bottomRight() - QtCore.QPoint(8, 8))
+        image = window.grab(QtCore.QRect(corner, QtCore.QSize(2, 2))).toImage()
+        super().__init__(view)
+        self.query, self.view, self.back = "", view, image.pixelColor(0, 0)
+        self.delegate, self.colours = QtGui.QStyledItemDelegate(self), {}
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setGeometry(port.geometry())
+        port.installEventFilter(self)
+        self.show()
+
+    def eventFilter(self, port, ev):
+        if ev.type() == QtCore.QEvent.Resize:
+            self.setGeometry(port.geometry())
+        return False
+
+    def paintEvent(self, _ev):
+        view, painter = self.view, QtGui.QPainter(self)
+        index = view.indexAt(QtCore.QPoint(0, 0))
+        while index.isValid() and view.visualRect(index).top() < self.height():
+            first = index.sibling(index.row(), 0)
+            places = occurrences(self.query, str(first.data() or ""))
+            if places:
+                self.paint_item(painter, first, places)
+            index = view.indexBelow(index)
+        painter.end()
+
+    def paint_item(self, painter, index, places):
+        view, style = self.view, self.view.style()
+        option = QtGui.QStyleOptionViewItem()
+        option.initFrom(view)
+        option.font = view.font()  # a theme may give the tree its own
+        option.widget, option.rect = view, view.visualRect(index)
+        high = view.iconSize().height()
+        if high <= 0:
+            high = style.pixelMetric(QtGui.QStyle.PM_SmallIconSize, None, view)
+        option.displayAlignment = Qt.AlignLeft | Qt.AlignVCenter
+        option.state &= ~(QtGui.QStyle.State_HasFocus | QtGui.QStyle.State_MouseOver)
+        selected = view.selectionModel().isSelected(index)
+        if selected:
+            option.state |= QtGui.QStyle.State_Selected
+        self.delegate.initStyleOption(option, index)
+        wide = option.icon.actualSize(QtCore.QSize(9999, 9999))  # FreeCAD's has the eye, too
+        if wide.height():
+            option.decorationSize = QtCore.QSize(wide.width() * high // wide.height(), high)
+        if selected not in self.colours:
+            back = vimui.item_back(view, option, self.back)
+            self.colours[selected] = vimui.match_colour(back, selected)
+        area = style.subElementRect(QtGui.QStyle.SE_ItemViewItemText, option, view)
+        margin = style.pixelMetric(QtGui.QStyle.PM_FocusFrameHMargin, None, view) + 1
+        area.adjust(margin, 0, -margin, 0)
+        nothing, match = QtGui.QColor(0, 0, 0, 0), self.colours[selected]
+        elide = Qt.ElideMiddle  # so does FreeCAD, whatever view.textElideMode() says
+        vimui.write(painter, area, option.text, places, nothing, match, option.font, elide)
 
 
 class SearchField(QtGui.QLineEdit):
@@ -369,12 +433,14 @@ class SearchField(QtGui.QLineEdit):
         super().__init__(view)
         self.keys, self.view, self.jumping = keys, view, False
         self.start = QtCore.QPersistentModelIndex(keys.current(view))
+        self.matches = Matches(view) if is_tree(view) else None
         self.setProperty("vim_off", True)
         self.setPlaceholderText("?" if keys.backwards else "/")
         height = self.sizeHint().height()
         self.setGeometry(0, view.height() - height, view.width(), height)
         self.textChanged.connect(self.jump)
         self.show()
+        self.raise_()
         self.setFocus()
 
     def jump(self, text):
@@ -386,6 +452,9 @@ class SearchField(QtGui.QLineEdit):
         self.setFocus()  # FreeCAD focuses the view of the selected object
         vimnav.allow_keys(explicit)
         self.jumping = False
+        if self.matches is not None:
+            self.matches.query = text
+            self.matches.update()
 
     def event(self, ev):
         if ev.type() == QtCore.QEvent.ShortcutOverride:
@@ -406,5 +475,8 @@ class SearchField(QtGui.QLineEdit):
         super().focusOutEvent(ev)
         if self.jumping:
             return
+        if self.matches is not None:
+            self.matches.hide()
+            self.matches.deleteLater()
         self.hide()
         self.deleteLater()

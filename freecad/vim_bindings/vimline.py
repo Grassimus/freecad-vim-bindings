@@ -13,7 +13,16 @@ from . import keys, vimui
 from .engine import COMMAND, motion, text_object
 from .keymap import Sequence
 
-NORMAL_STYLE = "background-color: #3b4a6b; color: white;"
+
+def normal_style():
+    """Stylesheet of a field in normal or visual mode, in the current accent colour."""
+    back = vimui.accent()
+    pair = (back.name(), vimui.text_on(back).name())
+    # visual mode swaps the two: the theme's selection often is the accent colour itself
+    return (
+        "background-color: %s; color: %s;"
+        " selection-color: %s; selection-background-color: %s;" % (pair * 2)
+    )
 
 
 class VimFilter(QtCore.QObject):
@@ -30,7 +39,7 @@ class VimFilter(QtCore.QObject):
         w.setProperty("vim_mode", mode)
         w.setProperty("vim_pending", "")
         base = w.property("vim_style") or ""
-        w.setStyleSheet(base if mode == "insert" else NORMAL_STYLE)
+        w.setStyleSheet(base if mode == "insert" else normal_style())
         if on_mode is not None:
             on_mode()
 

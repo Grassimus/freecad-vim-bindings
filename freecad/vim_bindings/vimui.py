@@ -7,7 +7,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import keys
+from . import keys, table
 from .keymap import with_modifiers
 
 Qt = QtCore.Qt
@@ -223,6 +223,60 @@ def accent():
     return QtGui.QApplication.palette().highlight().color()
 
 
+def text_on(back):
+    """Black or white, whichever is easier to read on this colour."""
+    rgb = back.getRgbF()[:3]
+    light = table.contrast((1, 1, 1), rgb) > table.contrast((0, 0, 0), rgb)
+    return QtGui.QColor("white" if light else "black")
+
+
+def item_back(view, option, base):
+    """The colour behind an item's text as (r, g, b), as the theme paints it.
+
+    base is the colour of the empty view, or None for the palette's.
+    """
+    sample = QtGui.QStyleOptionViewItem(option)
+    sample.rect, sample.text = QtCore.QRect(0, 0, 40, 20), ""
+    sample.icon = QtGui.QIcon()
+    image = QtGui.QImage(40, 20, QtGui.QImage.Format_RGB32)
+    image.fill(base or option.palette.base().color())
+    painter = QtGui.QPainter(image)
+    view.style().drawControl(QtGui.QStyle.CE_ItemViewItem, sample, painter, view)
+    painter.end()
+    return image.pixelColor(20, 10).getRgbF()[:3]
+
+
+def match_colour(back, selected):
+    """The colour of the letters that a search matched, on (r, g, b)."""
+    match = table.complement(accent().getRgbF()[:3])
+    # more contrast on the selected row would leave nearly white, like the name
+    return QtGui.QColor.fromRgbF(*table.readable(match, back, 3 if selected else 4.5))
+
+
+def write(painter, area, text, places, colour, match, font, elide):
+    """Write text into area, with the letters at places in the colour match."""
+    shown = QtGui.QFontMetrics(font).elidedText(text, elide, area.width())
+    layout = QtGui.QTextLayout(shown, font)
+    ranges = []
+    for p in table.moved(places, text, shown):
+        part = QtGui.QTextLayout.FormatRange()
+        part.start = len(shown[:p].encode("utf-16-le")) // 2  # as Qt counts
+        part.length = len(shown[p].encode("utf-16-le")) // 2
+        part.format.setForeground(match)
+        ranges.append(part)
+    layout.setFormats(ranges)
+    layout.beginLayout()
+    line = layout.createLine()
+    layout.endLayout()
+    if not line.isValid():
+        return
+    painter.save()
+    painter.setPen(colour)
+    top = area.top() + (area.height() - line.height()) / 2
+    layout.draw(painter, QtCore.QPointF(area.left(), top))
+    painter.restore()
+
+
 class _Paint(QtGui.QWidget):
     """Paints itself, so that no theme's stylesheet can hide it."""
 
@@ -238,7 +292,7 @@ class _Paint(QtGui.QWidget):
         color = accent()
         if self.fill:
             soft = QtGui.QColor(color)
-            soft.setAlpha(60)
+            soft.setAlpha(30)  # more would hide the text below
             painter.fillRect(self.rect(), soft)
             painter.setPen(QtGui.QPen(color, 2))
             painter.drawRect(self.rect().adjusted(1, 1, -1, -1))

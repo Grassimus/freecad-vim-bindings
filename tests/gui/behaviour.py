@@ -19,6 +19,7 @@ from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
 from freecad.vim_bindings import (  # noqa: E402
+    table,
     vimcmd,
     vimconfig,
     vimmacro,
@@ -28,6 +29,7 @@ from freecad.vim_bindings import (  # noqa: E402
     vimpick,
     vimprefs,
     vimsheet,
+    vimtree,
     vimui,
 )
 
@@ -856,6 +858,58 @@ def test_tree_search():
     equal((focus(), selected()), ("TreeWidget", ["Gear2"]))
 
 
+def test_tree_search_colours_the_matching_letters():
+    doc = document("Lid", "HHH", "HHHH")
+    long = "Gg" + 50 * "H"  # too long for the panel
+    doc.addObject("Part::Box", long)
+    group = doc.addObject("App::DocumentObjectGroup", "Group")
+    group.addObject(doc.HHHH)
+    wait(300)
+    tree = tree_at("Lid")
+    old = tree.font()
+    font = QtGui.QFont(old)  # not the application's, and without coloured edges
+    font.setPixelSize(16)
+    font.setStyleStrategy(QtGui.QFont.NoAntialias)
+    tree.setFont(font)
+
+    def item(label):
+        match = QtCore.Qt.MatchExactly | QtCore.Qt.MatchRecursive
+        return tree.findItems(label, match)[-1]
+
+    used = set()  # colours of matching letters
+
+    def ink(label):
+        """The pixels of an item that are not background, and the matching letters."""
+        rect = tree.visualItemRect(item(label)).adjusted(48, 1, -2, -1)
+        start = tree.viewport().mapTo(main, rect.topLeft())
+        image = main.grab(QtCore.QRect(start, rect.size())).toImage()
+        spots = [(x, y) for x in range(image.width()) for y in range(image.height())]
+        colours = {spot: image.pixelColor(*spot).getRgb()[:3] for spot in spots}
+        back = max(set(colours.values()), key=list(colours.values()).count)
+        for matches in tree.findChildren(vimtree.Matches):
+            used.update(c.getRgb()[:3] for c in matches.colours.values())
+        near = [
+            s for s in spots for c in used if max(abs(a - b) for a, b in zip(colours[s], c)) < 30
+        ]
+        return {s for s in spots if colours[s] != back}, near
+
+    equal(ink("HHH")[1], [])
+    keys("/hh", 100)
+    equal((focus(), selected()), ("SearchField", ["HHH"]))
+    equal((bool(ink("HHH")[1]), ink("Lid")[1]), (True, []))
+    item("Group").setExpanded(True)  # the search is still open
+    wait(100)
+    equal(bool(ink("HHHH")[1]), True)
+    before = [ink(label)[0] for label in ("HHHH", long)]
+    keys("\x1b", 100)
+    for label, was in zip(("HHHH", long), before):
+        now, near = ink(label)  # the coloured letters lie exactly on the tree's own
+        equal((label, near, len(was ^ now) <= len(now) // 10), (label, [], True))
+    keys("/hh\r", 100)
+    equal((focus(), ink("HHH")[1], ink("HHHH")[1]), ("TreeWidget", [], []))
+    tree.setFont(old)
+
+
 def test_shift_does_not_extend_the_selection():
     document("Gear", "Lid", "Gear2")
     tree_at("Gear")
@@ -1344,6 +1398,58 @@ def test_picker_colours_the_matching_letters():
             picker.close()
             app.setStyleSheet(old)
             wait(100)
+
+
+def back_and_contrast(w, rect):
+    """The background colour of a part of a widget, and the contrast of the text on it."""
+    start = w.mapTo(main, rect.topLeft())
+    image = main.grab(QtCore.QRect(start, rect.size())).toImage()
+    pixels = [
+        image.pixelColor(x, y).getRgb()[:3]
+        for x in range(image.width())
+        for y in range(image.height())
+    ]
+    back = max(set(pixels), key=pixels.count)
+    share = [tuple(c / 255 for c in rgb) for rgb in set(pixels) | {back}]
+    most = max(table.contrast(rgb, [c / 255 for c in back]) for rgb in share)
+    return QtGui.QColor(*back).name(), most
+
+
+def test_markers_are_readable_in_light_and_dark_themes():
+    old, accent = app.styleSheet(), vimui.settings().GetString("Accent")
+    doc = document("HHH", "HHHH")
+    try:
+        for base, text, colour in (
+            ("#1e1e2e", "#cdd6f4", "#cba6f7"),  # Catppuccin Mocha
+            ("#eff1f5", "#4c4f69", "#8839ef"),  # Catppuccin Latte
+        ):
+            app.setStyleSheet(
+                "QWidget {background-color: %s; color: %s} QTreeView::item:selected,"
+                " QLineEdit {background: %s; color: %s; selection-background-color: %s}"
+                % (base, text, colour, base, colour)
+            )
+            vimcmd.execute("set accent=" + colour)
+            tree = tree_at("HHH")
+            keys("vj", 200)  # the cursor lies over the text of the item
+            rect = tree.visualItemRect(tree.currentItem()).adjusted(48, 3, -4, -3)
+            contrast = back_and_contrast(tree.viewport(), rect)[1]
+            equal((colour, contrast, contrast >= 4), (colour, contrast, True))
+            keys("\x1b", 60)
+            keys(key("tree_rename") + key("text_normal", "i", "text"), 100)
+            field = app.focusWidget()
+            inside = field.rect().adjusted(4, 4, -4, -4)
+            back, contrast = back_and_contrast(field, inside)
+            equal((back, contrast, contrast >= 4.5), (colour, contrast, True))
+            keys("v0", 100)  # the selection must stand out from the field
+            inside.setWidth(field.fontMetrics().horizontalAdvance("HHHH") - 4)
+            back, contrast = back_and_contrast(field, inside)
+            equal((back != colour, contrast >= 4.5), (True, True))
+            keys("\x1b\x1b", 100)
+            equal((focus(), doc.HHHH.Label), ("TreeWidget", "HHHH"))
+    finally:
+        app.setStyleSheet(old)
+        vimui.set_option("accent", accent)
+        wait(100)
 
 
 def test_picker_keys():

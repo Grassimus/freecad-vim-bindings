@@ -54,7 +54,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 
 ### Text fields
 
-- Fields open in insert mode. Esc switches to normal mode, and the field changes colour. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
+- Fields open in insert mode. Esc switches to normal mode, and the field gets the accent colour, with black or white text, whichever is easier to read. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
 - Enter confirms from every mode.
 - With another key for normal mode, such as `jj`, `vim.keymap.delete("i", "<Esc>", panel="text")` makes Esc cancel at once.
 - Normal mode: `h l w b e W B E 0 ^ $ f F t T ; ,`, counts, `i a I A`, `x s r ~ D C S p P u Ctrl+r`, and `v`.
@@ -72,6 +72,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
 - If a copy would break a body, or nothing around the selected object can hold it, the result is FreeCAD's own paste. At the top level of a document, copies always go to the bottom: FreeCAD offers no way to change that order.
 - `/` searches forwards and `?` backwards, `n N` repeat. `g?` shows the help, also in the other panels.
+- While the search field is open, the matching letters in the tree have the same colour as in the search dialogs.
 
 ### Tasks
 

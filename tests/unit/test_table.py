@@ -24,6 +24,7 @@ def test_a_long_name_leaves_some_details():
 
 def test_places_in_a_shortened_text():
     assert moved([0, 4, 9], "0123456789", "01\u202689") == [0, 4]
+    assert moved([0, 4, 7, 9], "0123456789", "01...789") == [0, 5, 7]
     assert moved([1, 2], "abc", "abc") == [1, 2]
     assert moved([0, 1], "abc", "\u2026") == []
 

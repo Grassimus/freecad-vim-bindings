@@ -37,6 +37,16 @@ def fuzzy(query, text):
     return total - len(text) / 100
 
 
+def occurrences(query, text):
+    """Positions of the letters in text where query stands as it is; smartcase."""
+    text = text.lower() if query == query.lower() else text
+    found, at = [], text.find(query) if query else -1
+    while at >= 0:
+        found += range(at, at + len(query))
+        at = text.find(query, at + len(query))
+    return found
+
+
 def _places(term, text):
     """Where the letters are that _score_term matched. term must match."""
     at = text.find(term)

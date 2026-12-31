@@ -7,8 +7,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 ### 7. Check Catppuccin and other themes
 Highlights were tested with the default theme and an imitation of a dark one, not the real Catppuccin.
 - [ ] Focus ring, task cursor and visual mode are readable in Catppuccin Mocha and Latte.
-- [ ] Text-field normal mode uses the accent colour instead of the fixed `NORMAL_STYLE`.
-- [ ] A GUI test checks the normal-mode colour.
 
 ### 8. Show it in the README
 - [ ] A GIF of about 15 seconds: rename, panel movement, `\sf`, `:w`.
@@ -17,16 +15,6 @@ Highlights were tested with the default theme and an imitation of a dark one, no
 - [ ] CI is green on `main`, and the CHANGELOG has a date.
 - [ ] The addon installs in a clean profile through a custom repository in the Addon Manager.
 - [ ] Tag `v0.1.0`.
-
-## 0.2.0
-
-### 14. Highlight the matching letters in the tree's `/` search
-The search dialogs do it already. The tree is FreeCAD's own widget, so it needs its own way of painting.
-- [ ] The matching letters have the same colour as in the search dialogs, and disappear when the search ends.
-
-## Known bugs
-
-None at the moment.
 
 ## Later
 

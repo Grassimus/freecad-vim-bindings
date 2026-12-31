@@ -40,8 +40,10 @@ def moved(places, text, elided):
     head = 0
     while head < len(elided) and head < len(text) and elided[head] == text[head]:
         head += 1
-    cut = len(text) - len(elided)
-    tail = head + cut + 1  # the first letter after the ellipsis
+    end = 0  # letters after the ellipsis, which is "..." in some fonts
+    while end < len(elided) - head and elided[-1 - end] == text[-1 - end]:
+        end += 1
+    cut, tail = len(text) - len(elided), len(text) - end
     return [p if p < head else p - cut for p in places if p < head or p >= tail]
 
 
