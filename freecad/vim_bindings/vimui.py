@@ -141,7 +141,9 @@ def which_key(rows):
         "<td><b>%s</b>&nbsp;&nbsp;</td><td>%s&nbsp;&nbsp;&nbsp;</td>" % tuple(map(html.escape, r))
         for r in rows
     ]
-    table = "".join("<tr>%s</tr>" % "".join(cells[n::height]) for n in range(height))
+    table = "".join(
+        "<tr>%s</tr>" % "".join(cells[n::height]) for n in range(min(height, len(cells)))
+    )
     _show_box(
         "<table>%s</table>" % table,
         "background:#1d2433; color:white; border:1px solid %s;" % accent().name(),

@@ -910,6 +910,16 @@ def test_tree_search_colours_the_matching_letters():
     tree.setFont(old)
 
 
+def test_key_box_is_as_tall_as_its_rows():
+    def height(rows):
+        vimui.which_key([("a", "extrude")] * rows)
+        return vimui._toast.height()
+
+    row = height(5) - height(4)
+    equal((row > 0, height(2) - height(1)), (True, row))
+    vimui.hide_box()
+
+
 def test_shift_does_not_extend_the_selection():
     document("Gear", "Lid", "Gear2")
     tree_at("Gear")
