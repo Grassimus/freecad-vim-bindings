@@ -33,5 +33,5 @@ jobs:
           environment-name: freecad
           create-args: -c conda-forge freecad=26.3
           cache-environment: true
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1
+      - run: sudo apt-get update && sudo apt-get install -y xvfb openbox libegl1 libgl1
       - run: python tests/gui/run.py
