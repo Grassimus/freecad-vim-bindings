@@ -39,3 +39,18 @@ jobs:
           cache-environment: true
       - run: sudo apt-get update && sudo apt-get install -y xvfb openbox libegl1 libgl1
       - run: python tests/gui/run.py
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: freecad
+          create-args: -c conda-forge freecad=26.3
+          cache-environment: true
+      - run: python tests/gui/run.py
