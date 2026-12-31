@@ -19,6 +19,10 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- In FreeCAD 26.3, `Ctrl+q` and opening another object keep the changes of a sketch. They pressed Cancel there.
+- A key with Ctrl from the config file works in every panel while a sketch is open. On Linux, `Ctrl+q` in the tree could quit FreeCAD.
+- Moving into the tree keeps what you selected in the 3D view.
+- `j` and `k` in the properties work right after FreeCAD has rebuilt the list.
 - The focus returns after a search in every session. In some, it always stayed in the 3D view.
 - After a dialog, a sketch or a tool the focus returns to where you were, instead of the 3D view or spreadsheet, also on a slow computer.
 - While a sketch or tool is open, a panel you moved into keeps its keys after a popup and after selecting an object.
