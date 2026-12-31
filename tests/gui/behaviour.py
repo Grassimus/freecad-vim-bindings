@@ -1507,11 +1507,13 @@ def copied(action, name, typed="yy"):
             break
         wait(50)
     picker = dialog()
+    if typed == "yy":  # first, because the letters of jj filter the list for a moment
+        keys(key("text_normal", "i", "picker"), 60)
     picker.results.setCurrentRow([row[0].split("\t")[0] for row in picker.rows].index(name))
     if typed == "^\r":
         QtTest.keyClick(picker.prompt, QtCore.Qt.Key_Return, QtCore.Qt.ControlModifier)
     else:
-        keys(key("text_normal", "i", "picker") + typed, 60)
+        keys(typed, 60)
     wait(150)
     closed = dialog() is None
     while dialog():
