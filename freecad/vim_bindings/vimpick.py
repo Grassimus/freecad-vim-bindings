@@ -148,16 +148,18 @@ class Picker(QtGui.QDialog):
 
     text is searched. Tabs split it into columns; with paths set, it is a path.
     extra is one more column, or a tuple of them.
+    copy_value copies something about a value, and returns False if it could not.
     """
 
     paths = False
 
-    def __init__(self, title, accept_value, reveal_value=None):
+    def __init__(self, title, accept_value, reveal_value=None, copy_value=None):
         super().__init__(Gui.getMainWindow())
         self.setWindowTitle(title)
         self.setModal(True)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.accept_value, self.reveal_value = accept_value, reveal_value
+        self.copy_value = copy_value
         self.came_from = QtGui.QApplication.focusWidget()
         self.rows, self.shown_rows, self.normal = [], [], False
         self.typed, self.sequence = vimline.InsertKeys(), Sequence(keys.active)
@@ -229,13 +231,16 @@ class Picker(QtGui.QDialog):
         return "%d / %d" % (matches, len(self.rows))
 
     def key_hint(self):
-        """The two keys, for the searches where they differ."""
-        found = []
+        """The keys that do not work, or not the same, in every search."""
+        actions, found = [], []
         if self.reveal_value is not None:
-            for action, does in (("picker_choose", "open"), ("picker_reveal", "show in the tree")):
-                typed = keys.active.keys_for("i", "picker", action)
-                if typed:
-                    found.append("%s: %s" % (show(typed[0]), does))
+            actions += [("picker_choose", "open"), ("picker_reveal", "show in the tree")]
+        if self.copy_value is not None:
+            actions.append(("picker_copy", "copy the path"))
+        for action, does in actions:
+            typed = keys.active.keys_for("i", "picker", action)
+            if typed:
+                found.append("%s: %s" % (show(typed[0]), does))
         return "".join("   " + text for text in found)
 
     def set_normal(self, normal):
@@ -261,6 +266,12 @@ class Picker(QtGui.QDialog):
         self.close()
         if action is not None:
             QtCore.QTimer.singleShot(0, lambda: action(value))
+
+    def copy(self):
+        item = self.results.currentItem()
+        if item is not None and self.copy_value is not None:
+            if self.copy_value(item.data(Qt.UserRole)):
+                self.close()
 
     def backspace_on_empty(self):
         pass
@@ -305,6 +316,8 @@ class Picker(QtGui.QDialog):
             self.choose()
         elif code == "reveal":
             self.choose(reveal=True)
+        elif code == "copy":
+            self.copy()
         elif code == "close":
             self.close()
         elif code in ("down", "up"):

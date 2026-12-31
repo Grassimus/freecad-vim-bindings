@@ -7,6 +7,8 @@ from PySide import QtCore, QtGui
 
 from . import formulas, vimpick, vimui
 
+ADDED = 21  # the status of a property that the user added. FreeCAD has no name for it.
+
 
 def _is_sketch(obj):
     return obj is not None and obj.isDerivedFrom("Sketcher::SketchObject")
@@ -26,7 +28,9 @@ def _shown(function, *args):
     return str(getattr(value, "UserString", value))
 
 
-# -- rows: the value is (document, object, constraint index or cell or None) --
+# -- rows ------------------------------------------------------------------
+# The value is (document, object, part). The part is the index of a constraint,
+# the address of a cell, or the path of a property with a dot in front.
 def _constraints(sketch, everything):
     data = [(c.Name, _shown(sketch.getDatum, n)) for n, c in enumerate(sketch.Constraints)]
     return formulas.constraint_rows(sketch.Label, data, sketch.ExpressionEngine, everything)
@@ -42,16 +46,22 @@ def _cells(sheet):
 
 
 def _properties(obj):
-    found = []
+    found, whole = [], set()
     for path, formula in obj.ExpressionEngine:
         name = path.lstrip(".")
         if _is_sketch(obj) and formulas.CONSTRAINT.match(path):
             continue
         if name in obj.PropertiesList:
+            whole.add(name)
             shown = _shown(obj.getPropertyByName, name)
         else:  # part of a property, such as Placement.Base.z
             shown = _shown(obj.evalExpression, formula)
-        found.append(formulas.row(formula, name, obj.Label, shown or "", None))
+        found.append(formulas.row(formula, name, obj.Label, shown or "", "." + name))
+    if obj.isDerivedFrom("App::VarSet"):
+        for name in obj.PropertiesList:
+            if name not in whole and ADDED in obj.getPropertyStatus(name):
+                shown = _shown(obj.getPropertyByName, name)
+                found.append(formulas.row(None, name, obj.Label, shown or "", "." + name))
     return found
 
 
@@ -69,7 +79,7 @@ def pick_in_sketch():
             vimui.message("Open or select a sketch first")
             return None
         sketch = chosen[0]
-    picker = vimpick.Picker("Constraints in " + sketch.Label, open_formula)
+    picker = vimpick.Picker("Constraints in " + sketch.Label, open_formula, copy_value=copy_path)
     rows = _constraints(sketch, True)
     # the title names the sketch, so that column stays empty
     _add(picker, sketch, [(t.rpartition("\t")[0] + "\t", v, n) for t, v, n in rows])
@@ -83,7 +93,10 @@ def pick_in_document():
         vimui.message("No open documents")
         return None
     picker = vimpick.Picker(
-        "Formulas in " + doc.Label, open_formula, lambda v: vimpick.go_to_object(v[:2])
+        "Formulas in " + doc.Label,
+        open_formula,
+        lambda v: vimpick.go_to_object(v[:2]),
+        copy_path,
     )
     for obj in doc.Objects:
         if _is_sketch(obj):
@@ -92,6 +105,37 @@ def pick_in_document():
             _add(picker, obj, _cells(obj))
         _add(picker, obj, _properties(obj))
     return picker
+
+
+# -- copying ---------------------------------------------------------------
+def _reference(obj, part):
+    """An expression that means this value, or None."""
+    if _is_sketch(obj) and isinstance(part, int):
+        if _shown(obj.getDatum, part) is None:
+            return None  # FreeCAD would give 0
+        paths = formulas.constraint_paths([c.Name for c in obj.Constraints], part)
+    elif part.startswith("."):
+        paths = [part[1:]]
+    else:
+        paths = [obj.getAlias(part) or part]
+    for path in paths:
+        for text in formulas.references(obj.Name, obj.Label, path):
+            if _shown(obj.evalExpression, text) is not None:
+                return text
+    return None
+
+
+def copy_path(value):
+    """Copy an expression for this value. False if there is none."""
+    doc, name, part = value
+    obj = _find(doc, name)
+    text = _reference(obj, part) if obj is not None else None
+    if text is None:
+        vimui.message("Nothing copied: no expression can refer to this", 3000)
+        return False
+    QtGui.QApplication.clipboard().setText(text)
+    vimui.message("Copied " + text, 3000)
+    return True
 
 
 # -- opening ---------------------------------------------------------------
@@ -105,7 +149,7 @@ def open_formula(value):
     obj = _find(doc, name)
     if obj is None:
         return
-    if part is None:
+    if isinstance(part, str) and part.startswith("."):
         vimpick.open_object((doc, name))
     elif not _is_sketch(obj):
         vimpick.open_object((doc, name))

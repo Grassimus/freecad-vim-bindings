@@ -18,6 +18,29 @@ def constraint_index(path, names):
     return names.index(name) if name in names else None
 
 
+def constraint_paths(names, index):
+    """Paths of a constraint, the best one first. FreeCAD cannot read every name."""
+    name, found = names[index], ["Constraints[%d]" % index]
+    if name.isidentifier() and names.index(name) == index:
+        found.insert(0, "Constraints." + name)
+    return found
+
+
+def references(name, label, path):
+    """Expressions that may mean this path of an object, the best one first.
+
+    The internal name always means this object, but FreeCAD cannot read it if it is
+    also a unit or a constant, such as S or pi. Then only the label is left. With a >
+    in the label, FreeCAD would look for another object.
+    """
+    found = ["%s.%s" % (name, path)]
+    if ">" not in label:
+        for char, escaped in (("\\", "\\\\"), ("\n", "\\n"), ("\t", "\\t")):
+            label = label.replace(char, escaped)
+        found.append("<<%s>>.%s" % (label, path))
+    return found
+
+
 def row(formula, name, obj, shown, value):
     """A row for the search dialog. All but the shown value can be searched."""
     return "\t".join((name, formula or "", obj)), shown, value

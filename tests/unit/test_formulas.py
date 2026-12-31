@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: MIT
 import pytest
-from vim_bindings.formulas import cell_rows, constraint_index, constraint_rows
+from vim_bindings.formulas import (
+    cell_rows,
+    constraint_index,
+    constraint_paths,
+    constraint_rows,
+    references,
+)
 from vim_bindings.fuzzy import fuzzy
 
 
@@ -19,6 +25,33 @@ from vim_bindings.fuzzy import fuzzy
 )
 def test_constraint_index(path, index):
     assert constraint_index(path, ["", "width", "my width"]) == index
+
+
+@pytest.mark.parametrize(
+    "index, paths",
+    [
+        (0, ["Constraints[0]"]),
+        (1, ["Constraints.width", "Constraints[1]"]),
+        (2, ["Constraints[2]"]),  # FreeCAD cannot read a space here
+        (3, ["Constraints[3]"]),  # this would be a subtraction
+        (4, ["Constraints[4]"]),  # the name means the first one
+    ],
+)
+def test_constraint_paths(index, paths):
+    assert constraint_paths(["", "width", "my width", "a-b", "width"], index) == paths
+
+
+@pytest.mark.parametrize(
+    "label, second",
+    [
+        ("My box", ["<<My box>>.Length"]),
+        ("6\" \\ 'x'", ["<<6\" \\\\ 'x'>>.Length"]),
+        ("a\nb", ["<<a\\nb>>.Length"]),
+        ("a>b", []),
+    ],
+)
+def test_references(label, second):
+    assert references("S", label, "Length") == ["S.Length", *second]
 
 
 SKETCH = [("", None), ("width", "10 mm"), ("", "5 mm"), ("", "7 mm"), ("level", None)]

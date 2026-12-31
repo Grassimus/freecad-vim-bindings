@@ -168,6 +168,7 @@ _ACTIONS = [
     ("picker_last", "last", ("picker",), "last"),
     ("picker_choose", "choose", ("picker",), "choose"),
     ("picker_reveal", "show in the tree", ("picker",), "reveal"),
+    ("picker_copy", "copy the path of a formula or value", ("picker",), "copy"),
     ("picker_close", "close", ("picker",), "close"),
     ("picker_insert", "insert mode", ("picker",), "insert"),
     # : line
@@ -838,6 +839,8 @@ DEFAULTS = [
     # search dialogs
     ("picker_choose", "in", "<CR>"),
     ("picker_reveal", "in", "<S-CR>"),
+    ("picker_copy", "in", "<C-CR>"),
+    ("picker_copy", "n", "yy"),
     ("picker_close", "n", "<Esc> q"),
     ("picker_down", "in", "<C-n> <Down>"),
     ("picker_down", "n", "j"),
