@@ -20,12 +20,16 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `\\` | switch document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
+| `\se`, `\sE` | find a constraint in this sketch, a formula in the document |
+| `\e` | go to the model tree, or hide it |
+| `\tt`, `\tc`, `\tr`, `\ts` | show or hide Tasks, Python console, Report view, Selection view |
+| `\pp`, `\pk`, `\bc`, ... | Pad, Pocket, Cut and FreeCAD's other tools, grouped by workbench |
 | `\sc` | search FreeCAD's commands |
 | `\m1` … `\m0` | run one of ten macros |
 | `:w` `:q` `:wq` `:e` | save, close, both, open |
 | `:%s/old/new/` | rename objects, with live preview |
 
-`:h` lists everything. `\` is the leader key, as in vim. To use `Space` or `jj` instead, see [Config file](#config-file).
+`:h` lists everything. `\` is the leader key, as in vim. To use `Space` or `jj` instead, see [Your own keys](#your-own-keys).
 
 ## Install
 
@@ -40,9 +44,9 @@ Needs FreeCAD 1.1.1 or newer. Tested with 26.3 on Linux and 1.1.1 on Windows.
 - `:set noring` hides the ring around the focused panel.
 - `:set accent=#cba6f7` sets the highlight colour. `:set accent=` returns to the theme's.
 
-## Config file
+## Your own keys
 
-Change any key in a Python file that reads like an nvim config. `:config` creates and opens it, `:source` reads it again.
+Change any key in FreeCAD's preferences, under **Vim Bindings**, or in a Python file that reads like an nvim config. `:config` creates and opens it, `:source` reads it again.
 
 - Linux: `~/.config/freecad-vim/init.py`
 - Windows: `%LOCALAPPDATA%\freecad-vim\init.py`
