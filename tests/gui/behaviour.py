@@ -29,6 +29,7 @@ from freecad.vim_bindings import (  # noqa: E402
     vimpick,
     vimprefs,
     vimsheet,
+    vimtasks,
     vimtree,
     vimui,
 )
@@ -1288,6 +1289,25 @@ def test_tool_starts_from_another_workbench():
     view_3d().setFocus()
     start_tool("partdesign_add_wedge")  # the last entry of a menu
     equal(edited() and Gui.ActiveDocument.getInEdit().Object.TypeId, "PartDesign::AdditiveWedge")
+
+
+def test_enter_in_a_list_that_closes():
+    """The new sketch closes the list of planes while the key is still pressed."""
+    Gui.activateWorkbench("PartDesignWorkbench")
+    doc = document()
+    body = doc.addObject("PartDesign::Body", "Body")
+    Gui.ActiveDocument.ActiveView.setActiveObject("pdbody", body)
+    report = panel("Report view").findChild(QtGui.QTextEdit)
+    report.clear()
+    view_3d().setFocus()
+    start_tool("partdesign_sketch")
+    planes = next(w for w in main.findChildren(QtGui.QListWidget) if w.isVisible() and w.count())
+    planes.setFocus()
+    vimnav.allow_keys(vimtasks.panel_of(planes))
+    planes.setCurrentRow(0)
+    keys(key("list_choose"), 1500)
+    equal(edited(), "Sketch")
+    equal([line for line in report.toPlainText().splitlines() if "Error" in line], [])
 
 
 def test_tool_uses_the_open_sketch():

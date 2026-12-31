@@ -36,8 +36,11 @@ def is_list(w):
 
 
 def send_key(w, key, mods=Qt.NoModifier):
-    for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
-        QtGui.QApplication.sendEvent(w, QtGui.QKeyEvent(kind, key, mods))
+    try:
+        for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+            QtGui.QApplication.sendEvent(w, QtGui.QKeyEvent(kind, key, mods))
+    except RuntimeError:
+        pass  # the key closed w, e.g. the list of planes for a new sketch
 
 
 def selected_object():
