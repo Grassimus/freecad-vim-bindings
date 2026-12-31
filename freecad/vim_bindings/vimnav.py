@@ -430,10 +430,8 @@ class NavFilter(QtCore.QObject):
         mode = ""
         if w is None:
             pass
-        elif isinstance(w, QtGui.QLineEdit):
-            mode = (w.property("vim_mode") or "insert").upper()
-        elif isinstance(w, QtGui.QAbstractSpinBox):
-            mode = "INSERT"
+        elif isinstance(w, (QtGui.QLineEdit, QtGui.QAbstractSpinBox)) or vimline.mode_of(w):
+            mode = (vimline.mode_of(w) or "insert").upper()
         elif vimsheet.table_of(w) is not None:
             mode = self.sheet.mode(w)
         elif vimtree.is_list(w) and self.plain_keys_allowed(w):
@@ -651,8 +649,8 @@ class NavFilter(QtCore.QObject):
         return used
 
     def text_key(self, w, key, press, ev):
-        """Only what vimline.py cannot do: leaving a field, and number fields."""
-        mode = {"normal": "n", "visual": "v"}.get(w.property("vim_mode"), "i")
+        """Only what vimline.py cannot do: leaving a field."""
+        mode = {"normal": "n", "visual": "v"}.get(vimline.mode_of(w), "i")
         if len(key) > 1 and not self.inline_editor(w):
             mapping = keys.active.resolve(mode, "text", (key,))[0]
             name = mapping.name if mapping is not None else ""
@@ -663,8 +661,7 @@ class NavFilter(QtCore.QObject):
                     ev.accept()
                 return True
         if key == "<Esc>" and press:
-            number = isinstance(w, QtGui.QAbstractSpinBox)  # has no modes
-            if number or not keys.active.resolve(mode, "text", (key,))[0]:
+            if not keys.active.resolve(mode, "text", (key,))[0]:
                 self.tree.field.cancel(w)
         return self.tasks.field_key(w, key, press, ev)
 

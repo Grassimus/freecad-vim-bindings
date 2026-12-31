@@ -6,7 +6,7 @@ Neovim and yazi users can use FreeCAD without reaching for the mouse between mod
 
 The defaults are vim's own keys: Esc leaves insert mode, `\` is the leader, and Ctrl+w with `hjkl` moves between panels. Where vim has no key, they follow common plugins: searches use Telescope's keys. Personal keys, such as `jj` or `Space` as leader, belong in the config file.
 
-**Not goals:** drawing sketch geometry by keyboard, replacing FreeCAD's shortcuts, vim keys in the Python console or multi-line editors, and a complete vim.
+**Not goals:** drawing sketch geometry by keyboard, replacing FreeCAD's shortcuts, vim keys in the Python console or multi-line editors (except FreeCAD's formula editor), and a complete vim.
 
 ## Support
 
@@ -56,12 +56,18 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 
 ### Text fields
 
+- This applies to text, number and formula fields: in the tree and the properties, in tool panels, and in FreeCAD's dialogs, such as the one for a dimension of a sketch.
 - Fields open in insert mode. Esc switches to normal mode, and the field gets the accent colour, with black or white text, whichever is easier to read. Esc in normal mode cancels, so Esc twice always cancels. In visual mode, Esc returns to normal mode.
 - Enter confirms from every mode.
 - With another key for normal mode, such as `jj`, `vim.keymap.delete("i", "<Esc>", panel="text")` makes Esc cancel at once.
 - Normal mode: `h l w b e W B E 0 ^ $ f F t T ; ,`, counts, `i a I A`, `x s r ~ D C S p P u Ctrl+r`, and `v`.
 - Operators `d c y` take any motion, themselves (`dd`), or a text object: `iw aw iW aW`, brackets and quotes.
 - Yank and delete use the system clipboard.
+- In a number field, digits in normal mode are counts. Units, `=` for a formula, the arrow keys and the mouse wheel work as in FreeCAD; `=` only in insert mode. Letters of a mapping such as `jj` never appear in the field.
+- In a field of a tool panel, a key that means nothing in normal mode belongs to the panel: `j` and `k` go on to the next or previous field, and `gg`, `G`, `:` and the leader work, too. The value is kept, and the panel then has the keys, as described under Tasks.
+- FreeCAD's formula editor has several lines. The keys work on the current one. If its list of suggestions is open, the key for normal mode closes it, too. Without a mapping, `Esc` closes only the list, as in FreeCAD.
+- The fields next to the cursor, while drawing in a sketch, belong to FreeCAD: `Esc` does what it does without the addon, at once (it ends the drawing tool; FreeCAD 1.1 ignores it there), and Tab and Enter work as always. Only another key for normal mode, such as `jj`, changes the mode there. They always open in insert mode.
+- Dropdown lists that also take text, and date fields, have no modes.
 
 ### Tree and properties
 
@@ -69,7 +75,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
 - In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value. A value with a dropdown list gets the list keys described under Tasks.
-- In the field of a property, Enter keeps the new value. Esc brings the old one back and leaves no undo step; text fields first go to normal mode. In a number field, which has no modes, one Esc is enough. An expression accepted in its own dialog stays. In the View tab, Esc still keeps the typed value.
+- In the field of a property, Enter keeps the new value. Cancelling with Esc brings the old one back and leaves no undo step. An expression accepted in its own dialog stays. In the View tab, Esc still keeps the typed value.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. `Space` never selects.
 - `m` marks the current item, or takes the mark away. The marks are FreeCAD's selection. While there are marks, the keys that move and `/ n N` move only the cursor, which has a frame, and the status bar shows MARK.
 - With marks, `v` adds a range to them, and ending the range keeps it marked. `m` in a range marks the whole range.
@@ -84,8 +90,8 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 ### Tasks
 
 - `hjkl gg G` move a visible cursor between controls. Enter presses, toggles or edits.
-- In a field opened that way, Enter keeps the value and Esc restores it.
-- In a number field that a tool focused itself, Esc leaves the field and keeps the value; Esc again closes the tool. Enter still means OK.
+- In a field opened that way, Enter keeps the value and cancelling with Esc restores it. Both return to the cursor in the panel.
+- In a field that a tool focused itself, Enter means OK, and cancelling with Esc cancels the tool. From normal mode, `j` and `k` keep the value and move on to the next or previous control. With `jj` mapped, `jjj` does it from insert mode.
 - In an open dropdown list, also in dialogs: `j k gg G Ctrl+d Ctrl+u` move, Enter chooses, Esc closes the list and keeps the old value. `/` and then typing jumps to an entry; there, too, Enter chooses and Esc keeps the old value. A frame in the accent colour marks the current entry. Other letters search at once, as in Qt.
 
 ### Spreadsheets
@@ -290,5 +296,6 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
 | 2026-12-31 | A copied path has the internal name of the object, not its label | FreeCAD finds nothing if two objects share the label. |
 | 2026-12-31 | Require FreeCAD 1.1.0, not 1.0 | All tests pass in 1.1.0. In 1.0.0 a third of them fail. Among other things, Tasks and Model share one tabbed panel there, and an opened spreadsheet does not get the focus. The official 1.0.2 uses Qt 5, which is untested. |
+| 2026-12-31 | Number fields have modes, too, and `j k` in normal mode move on in the panel | One rule for every field. A number has one line, so `j k` are free. |
 
 Add a row when a decision changes what users see or how the code is built.

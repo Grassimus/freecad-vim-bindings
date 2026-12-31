@@ -895,6 +895,7 @@ GROUPS = {
 NOTES = [
     ("Text fields, normal mode", "1 2 3 ...", "repeat, before a motion or command"),
     ("Text fields, normal mode", "Enter  Esc", "confirm, cancel"),
+    ("Text fields, normal mode", "keys of the task panel", "there: go on in the panel, e.g. j k"),
     ("Spreadsheet", "=", "start a formula"),
     ("Search dialogs", "Backspace", "with an empty query: parent folder"),
 ]

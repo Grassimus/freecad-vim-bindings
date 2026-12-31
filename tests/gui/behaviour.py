@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import (  # noqa: E402
     CONTROL,
     MAC,
+    SPECIAL,
     app,
     equal,
     finish,
@@ -34,6 +35,7 @@ from freecad.vim_bindings import (  # noqa: E402
     table,
     vimcmd,
     vimconfig,
+    vimline,
     vimmacro,
     vimnav,
     vimpanels,
@@ -2521,7 +2523,7 @@ def test_escape_restores_a_property():
         if label != "Words":  # FreeCAD 26.3 writes text only when the field closes
             equal((at, [getattr(o, name) for o in objects] == before), (at, False))
         equal((at, focus() == "PropertyEditor"), (at, False))  # normal mode keeps it open
-        keys("\x1b", 300)
+        keys(("" if label == "Words" else normal) + "\x1b", 300)
         after = [getattr(o, name) for o in objects]
         equal((at, after, app.focusWidget() is view), (at, before, True))
         equal((at, doc.UndoNames, doc.HasPendingTransaction), (at, [], False))
@@ -2546,7 +2548,7 @@ def test_escape_restores_a_property():
     property_row([thing], "Size")
     keys(key("property_edit"), 200)
     thing.setExpression("Size", "2 mm + 3 mm")
-    keys("\x1b", 300)
+    keys(normal + "\x1b", 300)
     equal(len(thing.ExpressionEngine), 1)
 
 
@@ -2559,7 +2561,7 @@ def test_escape_in_a_property_keeps_the_work_of_a_tool():
     keys(key("property_edit"), 200)
     keys("7", 60)
     equal(doc.Pad.Length.Value, 7)
-    keys("\x1b", 300)
+    keys(key("text_normal", "i", "text") + "\x1b", 300)
     equal((focus(), doc.Pad.Length.Value, doc.Pad.Midplane), ("PropertyEditor", 10, True))
     equal(doc.HasPendingTransaction, True)
     doc.commitTransaction()
@@ -2706,12 +2708,17 @@ def test_task_panel():
     )
     field.setFocus()
     wait(100)
-    keys(key("text_normal", "i", "text"), 60)  # out of the number field that the tool focused
-    equal((app.focusWidget() is field, tasks.cursor is field), (False, True))
+    normal = key("text_normal", "i", "text")
+    keys(normal, 60)
+    equal((app.focusWidget() is field, vimline.mode_of(field)), (True, "normal"))
+    keys("j", 60)  # out of the number field that the tool focused
+    equal((app.focusWidget() is field, tasks.cursor is field), (False, False))
+    keys("k", 60)
+    equal(tasks.cursor is field, True)
     before = field.text()
     keys("\r", 100)
     equal(app.focusWidget() is field, True)
-    keys("25\x1b", 100)  # Esc restores the value
+    keys("25" + normal + "\x1b", 100)  # Esc restores the value
     equal((app.focusWidget() is field, field.text()), (False, before))
     keys("gg", 60)
     first = tasks.cursor
@@ -2784,6 +2791,267 @@ def test_config_escape_keeps_the_row_of_a_search():
         equal(state, (True, query, 1))
         keys("i", 60)
     picker.close()
+
+
+JJ = "vim.keymap.set('i', 'jj', fc.text_normal)\nvim.keymap.delete('i', '<Esc>', panel='text')"
+# (config file, key for normal mode, what cancels from insert mode)
+MODES = (("", "\x1b", "\x1b\x1b"), (JJ, "jj", "\x1b"))
+
+
+def field_state():
+    """(mode, text) of the focused field."""
+    field = vimline.field_of(app.focusWidget())
+    return (field.property("vim_mode"), field.text()) if field else (None, focus())
+
+
+def test_config_modes_in_a_tool():
+    doc = pad_document()
+    tasks = vimnav._filter.tasks
+
+    def open_pad():
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        return app.focusWidget()
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        doc.clearUndos()
+        field = open_pad()
+        equal((field.objectName(), *field_state()), ("lengthEdit", "insert", "10.00 mm"))
+        keys("27", 60)
+        equal(field_state(), ("insert", "27 mm"))
+        keys(normal, 60)
+        equal(field_state(), ("normal", "27 mm"))
+        image = vimline.field_of(field).grab().toImage()
+        pixel = image.pixelColor(image.width() // 2, image.height() // 2)
+        equal(pixel.name(), vimui.accent().name())
+        keys("0x", 60)
+        equal(field_state(), ("normal", "7 mm"))
+        keys("0cw35" + normal, 60)
+        equal(field_state(), ("normal", "35 mm"))
+        QtTest.keyClick(field, Qt.Key_Up)
+        equal(doc.Pad.Length.Value, 36)
+        QtTest.keyClick(field, Qt.Key_Down)
+        keys("123h", 60)  # a count
+        equal((field_state()[0], doc.Pad.Length.Value), ("normal", 35))
+        keys("j", 60)  # to the next control
+        equal((app.focusWidget() is field, tasks.cursor is field), (False, False))
+        wait(100)
+        equal(vimline.mode_of(field), "insert")  # and no colours
+        keys("k\r", 100)
+        equal((app.focusWidget() is field, field_state()[0]), (True, "insert"))
+        keys(normal + "gg", 60)  # another key of the panel
+        equal((app.focusWidget() is field, tasks.cursor is field), (False, False))
+        tasks.cursor = field
+        keys("\r5" + cancel, 100)  # a field opened from the panel: back to it
+        equal((app.focusWidget() is field, doc.Pad.Length.Value), (False, 35))
+        equal(vimnav.is_editing(), True)
+        keys("\x1b", 600)
+        equal((vimnav.is_editing(), doc.Pad.Length.Value), (False, 10))
+
+        doc.Pad.Length = 12.3456  # the field shows less
+        doc.recompute()
+        field = open_pad()
+        exact = field.property("rawValue")  # FreeCAD 1.1 rounds it as the tool opens
+        keys(normal + "jk\r5" + cancel, 60)
+        equal((app.focusWidget() is field, vimline.field_of(field).text()), (False, "12.35 mm"))
+        close_tool("Ok")
+        equal((vimnav.is_editing(), doc.Pad.Length.Value), (False, exact))
+        doc.Pad.Length = 10
+        doc.recompute()
+        doc.clearUndos()
+
+        open_pad()
+        keys("27" + cancel, 60)
+        wait(500)
+        equal((vimnav.is_editing(), doc.Pad.Length.Value), (False, 10))
+        equal((doc.UndoNames, round(doc.Pad.Shape.Volume)), ([], 1000))
+
+        open_pad()
+        keys("^a4 cm" + normal + "\r", 60)
+        wait(600)
+        equal((vimnav.is_editing(), doc.Pad.Length.Value), (False, 40))
+        doc.undo()
+        doc.recompute()
+        equal(doc.Pad.Length.Value, 10)
+
+
+def test_config_modes_in_a_property():
+    doc = pad_document()
+
+    def edit():
+        view = property_row([doc.Pad], "Length")
+        keys(key("property_edit"), 200)
+        return view
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        doc.clearUndos()
+        view = edit()
+        keys("27" + normal, 60)
+        equal((field_state()[0], field_state()[1][:2]), ("normal", "27"))
+        keys("3$", 60)
+        equal((field_state()[0], doc.Pad.Length.Value), ("normal", 27))
+        keys("0x", 60)
+        equal(doc.Pad.Length.Value, 7)
+        keys("u", 60)
+        equal(doc.Pad.Length.Value, 27)
+        keys("\x1b", 300)
+        equal((app.focusWidget() is view, doc.Pad.Length.Value), (True, 10))
+        edit()
+        keys("27" + cancel, 60)
+        wait(300)
+        equal((app.focusWidget() is view, doc.Pad.Length.Value), (True, 10))
+        equal((doc.UndoNames, doc.HasPendingTransaction), ([], False))
+        edit()
+        keys("27" + normal + "\r", 60)
+        wait(300)
+        equal(doc.Pad.Length.Value, 27)
+        view_3d().setFocus()
+        wait(200)
+        doc.undo()
+        equal(doc.Pad.Length.Value, 10)
+
+
+def test_config_modes_in_a_dimension():
+    doc = pad_document()
+    sketch = doc.S
+    sketch.addConstraint(Sketcher.Constraint("DistanceX", 0, 1, 0, 2, 10))
+    doc.recompute()
+    Gui.ActiveDocument.setEdit("S")
+    wait(900)
+    rows = next(
+        w
+        for w in main.findChildren(QtGui.QListWidget)
+        if w.isVisible() and w.objectName() == "listWidgetConstraints"
+    )
+
+    def open_it():
+        rows.itemActivated.emit(rows.item(0))
+        wait(300)
+
+    def typed(text, *expected):
+        def step(_box):
+            keys(text, 60)
+            if expected:
+                equal(field_state(), expected)
+
+        return step
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        doc.clearUndos()
+        with_dialog(
+            open_it,
+            typed("27", "insert", "27 mm"),
+            typed(normal, "normal", "27 mm"),
+            typed("0x", "normal", "7 mm"),
+            typed("\x1b"),
+        )
+        equal((dialog(), sketch.Constraints[0].Value, doc.UndoNames), (None, 10, []))
+        with_dialog(open_it, typed("27" + cancel))
+        equal((dialog(), sketch.Constraints[0].Value, doc.UndoNames), (None, 10, []))
+        with_dialog(open_it, typed("27" + normal + "\r"))
+        equal((dialog(), sketch.Constraints[0].Value), (None, 27))
+        sketch.setDatum(0, 10)
+
+
+def test_config_modes_in_a_formula():
+    doc = pad_document()
+    thing = doc.addObject("App::FeaturePython", "Thing")
+    thing.addProperty("App::PropertyLength", "Size", "AA")
+    doc.recompute()
+
+    def open_it():
+        property_row([thing], "Size")
+        keys(key("property_edit"), 200)
+        keys("=", 600)
+        equal(focus(), "ExpressionTextEdit")
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        open_it()
+        keys("2 mm + 3 mm" + normal, 60)
+        equal(field_state(), ("normal", "2 mm + 3 mm"))
+        keys("bbcw4" + normal, 60)
+        equal(field_state(), ("normal", "2 mm + 4 mm"))
+        keys("0ylA" + normal + "p", 60)
+        equal(field_state(), ("normal", "2 mm + 4 mm2"))
+        keys("u0vld", 60)
+        equal(field_state(), ("normal", "mm + 4 mm"))
+        keys("u\r", 60)
+        wait(400)
+        equal(thing.ExpressionEngine, [("Size", "2 mm + 4 mm")])
+        keys("\x1b\x1b", 200)
+        thing.setExpression("Size", None)
+        open_it()
+        keys("7 mm" + cancel, 60)
+        wait(400)
+        equal((focus(), thing.ExpressionEngine), ("QuantitySpinBox", []))
+        keys("\x1b\x1b", 200)
+        open_it()
+        keys("Pad.Le", 100)
+        equal(app.activePopupWidget() is None, False)
+        for k in normal:  # Qt sends the keys to the open list of suggestions
+            QtTest.keyClick(app.activePopupWidget() or app.focusWidget(), SPECIAL.get(k) or k)
+            wait(60)
+        equal((field_state(), app.activePopupWidget()), (("normal", "Pad.Le"), None))
+        keys("\x1b", 400)
+        equal((focus(), thing.ExpressionEngine), ("QuantitySpinBox", []))
+        keys("\x1b\x1b", 200)
+
+
+def test_config_modes_next_to_the_cursor():
+    Gui.activateWorkbench("SketcherWorkbench")
+    doc = document()
+    sketch = doc.addObject("Sketcher::SketchObject", "S")
+    doc.recompute()
+
+    def start():
+        """Draw a line up to its length field."""
+        Gui.runCommand("Sketcher_CreateLine")
+        wait(400)
+        view = view_3d()
+        view.setFocus()
+        middle = view.viewport().rect().center()
+        for dx in (0, 5, 10):
+            QtTest.mouseMove(view.viewport(), middle + QtCore.QPoint(dx, dx))
+            wait(60)
+        at = middle + QtCore.QPoint(10, 10)
+        QtTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, at)
+        for dx in (60, 100, 120):
+            QtTest.mouseMove(view.viewport(), middle + QtCore.QPoint(dx, dx // 2))
+            wait(100)
+        equal((focus(), field_state()[0]), ("QuantitySpinBox", "insert"))
+
+    for config, normal, _cancel in MODES:
+        use_config(config)
+        sketch.deleteAllGeometry()
+        Gui.ActiveDocument.setEdit("S")
+        wait(900)
+        start()
+        keys("27", 60)
+        equal(field_state(), ("insert", "27 mm"))
+        if normal == "jj":
+            keys("jj", 60)
+            equal(field_state(), ("normal", "27 mm"))
+            keys("0x", 60)
+            equal(field_state(), ("normal", "7 mm"))
+            keys("i2", 60)
+            equal(field_state(), ("insert", "27 mm"))
+        keys("\x1b", 300)
+        if App.Version()[0] == "1":  # FreeCAD 1.1 ignores Esc in this field
+            equal(field_state(), ("insert", "27 mm"))
+        else:  # ends the line at once
+            equal((focus() == "QuantitySpinBox", len(sketch.Geometry)), (False, 0))
+        equal(vimnav.is_editing(), True)
+        start()
+        keys("27" + ("jj" if normal == "jj" else "") + "\r", 100)
+        keys("30\r", 400)
+        equal((len(sketch.Geometry), round(sketch.Geometry[0].length(), 3)), (1, 27))
+        keys("\x1b", 200)
+        Gui.ActiveDocument.resetEdit()
+        wait(300)
 
 
 def test_config_escape_keys():

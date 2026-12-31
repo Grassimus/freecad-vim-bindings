@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Small vim emulation for FreeCAD's single-line text fields (e.g. tree rename).
+"""Small vim emulation for FreeCAD's input fields: text, numbers and formulas.
 
 Fields start in INSERT; Esc -> NORMAL, and Esc again cancels. Enter always
 confirms. With another key for NORMAL, such as jj, Esc cancels at once.
+
+A number field has the focus itself, but its text is in a QLineEdit inside it.
+field_of() finds that; it also has the mode and the colours.
 """
 
 import time
@@ -25,21 +28,134 @@ def normal_style():
     )
 
 
+class NumberField:
+    """The QLineEdit inside a number field, together with the field that has the focus.
+
+    PySide drops the inner one when nothing refers to the outer one. Do not store one
+    in the other: such a circle outlives the widgets, and PySide may crash on it.
+    """
+
+    def __init__(self, owner, edit):
+        self.owner, self.edit = owner, edit
+
+    def __getattr__(self, name):
+        return getattr(self.edit, name)
+
+
+class FormulaLine:
+    """The current line of FreeCAD's multi-line formula editor, used like a QLineEdit."""
+
+    def __init__(self, editor):
+        self.owner = editor
+        for name in ("property", "setProperty", "styleSheet", "setStyleSheet", "undo", "redo"):
+            setattr(self, name, getattr(editor, name))
+
+    def text(self):
+        return self.owner.textCursor().block().text()
+
+    def cursorPosition(self):
+        return self.owner.textCursor().positionInBlock()
+
+    def setCursorPosition(self, pos):
+        self.setSelection(pos, 0)
+
+    def setSelection(self, start, length):
+        cursor = self.owner.textCursor()
+        begin = cursor.block().position()
+        cursor.setPosition(begin + start)
+        cursor.setPosition(begin + start + length, QtGui.QTextCursor.KeepAnchor)
+        self.owner.setTextCursor(cursor)
+
+    def deselect(self):
+        self.setCursorPosition(self.cursorPosition())
+
+    def hasSelectedText(self):
+        return self.owner.textCursor().hasSelection()
+
+    def selectedText(self):
+        return self.owner.textCursor().selectedText()
+
+    def selectionStart(self):
+        cursor = self.owner.textCursor()
+        return cursor.selectionStart() - cursor.block().position()
+
+    def insert(self, text):
+        self.owner.textCursor().insertText(text)
+
+    def del_(self):
+        self.owner.textCursor().deleteChar()
+
+    def backspace(self):
+        self.owner.textCursor().deletePreviousChar()
+
+
+def field_of(w):
+    """What to edit in the focused widget w: a QLineEdit or alike. None: no field."""
+    if isinstance(w, QtGui.QLineEdit):
+        return w
+    if isinstance(w, QtGui.QAbstractSpinBox) and not isinstance(w, QtGui.QDateTimeEdit):
+        edit = w.findChild(QtGui.QLineEdit)
+        return NumberField(w, edit) if edit is not None else None
+    if isinstance(w, QtGui.QPlainTextEdit):
+        if w.metaObject().className() == "Gui::ExpressionTextEdit":
+            return FormulaLine(w)
+    return None
+
+
+def mode_of(w):
+    """The mode of the focused widget w, or None if it has no modes."""
+    field = field_of(w)
+    return field.property("vim_mode") if field is not None else None
+
+
+def busy(w):
+    """Is the field w in the middle of a command, such as 2 or d?"""
+    return bool(sequence.typed or field_of(w).property("vim_pending"))
+
+
+def in_view(w):
+    """Is w a field next to the cursor in the 3D view, while drawing in a sketch?"""
+    while w is not None and w.metaObject().className() != "Gui::View3DInventor":
+        w = w.parentWidget()
+    return w is not None
+
+
 class VimFilter(QtCore.QObject):
-    def attach(self, _old, new):
-        if not isinstance(new, QtGui.QLineEdit) or new.isReadOnly() or new.property("vim_off"):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.held, self.held_for = (), None  # start of e.g. jj in a number field
+
+    def attach(self, old, new):
+        if old is not None:
+            QtCore.QTimer.singleShot(0, lambda: self.left(old))
+        field = field_of(new)
+        if field is None or new.isReadOnly() or new.property("vim_off"):
             return
-        if new.property("vim_mode") is None:
-            new.setProperty("vim_style", new.styleSheet())
+        if field.property("vim_mode") is None:
             new.installEventFilter(self)
         sequence.clear()
-        self.set_mode(new, vimui.option("startmode"))
+        insert_keys.clear()
+        self.held, self.held_for = (), None
+        self.set_mode(field, "insert" if in_view(new) else vimui.option("startmode"))
+
+    def left(self, w):
+        """A field without the focus must not keep the colours of normal mode."""
+        try:
+            if not w.hasFocus() and mode_of(w) in ("normal", "visual"):
+                self.set_mode(field_of(w), "insert")
+        except RuntimeError:
+            pass  # closed in the meantime
 
     def set_mode(self, w, mode):
+        typing = w.property("vim_mode") in (None, "insert")
         w.setProperty("vim_mode", mode)
         w.setProperty("vim_pending", "")
-        base = w.property("vim_style") or ""
-        w.setStyleSheet(base if mode == "insert" else normal_style())
+        if mode != "insert":
+            if typing:
+                w.setProperty("vim_style", w.styleSheet())
+            w.setStyleSheet(normal_style())
+        elif not typing:
+            w.setStyleSheet(w.property("vim_style") or "")
         if on_mode is not None:
             on_mode()
 
@@ -47,9 +163,14 @@ class VimFilter(QtCore.QObject):
         kind = ev.type()
         if kind not in (QtCore.QEvent.KeyPress, QtCore.QEvent.ShortcutOverride):
             return False
-        key, mode = vimui.key_name(ev), w.property("vim_mode")
-        if not key:
+        key, popup = vimui.key_name(ev), None
+        if w.property("vim_popup"):  # an open list of suggestions gets the keys first
+            popup, w = w, w.focusProxy()
+        field = field_of(w)
+        if not key or field is None or key == "<Esc>" and in_view(w):
             return False
+        number, w = isinstance(w, QtGui.QAbstractSpinBox), field
+        mode = w.property("vim_mode")
         letter = {"normal": "n", "visual": "v"}.get(mode, "i")
         mapping, longer = keys.active.resolve(letter, "text", (key,))
         if mapping is not None and mapping.name.startswith("window_") and len(key) > 1:
@@ -62,15 +183,64 @@ class VimFilter(QtCore.QObject):
                 return True
             return False
         if mode == "insert":
-            mapping = insert_keys.feed(w, key, "text", ev.isAutoRepeat())
+            if number:
+                mapping = self.hold(w, key, ev.isAutoRepeat())
+            else:
+                mapping = insert_keys.feed(w, key, "text", ev.isAutoRepeat())
+                QtCore.QTimer.singleShot(0, self.watch_popup)
             if mapping is None:
                 return False
-            self.run(w, mapping)
+            if popup is not None:
+                popup.hide()
+            if mapping is not HELD:
+                self.run(w, mapping)
             return True
         if not typing and not mapping and not longer and not sequence.typed:
             return False  # Enter, Esc, arrows, Home, Delete, ...
         self.normal_key(w, key)
         return True
+
+    def watch_popup(self):
+        """Qt hands the keys of a list of suggestions to the field, past our filter."""
+        popup = QtGui.QApplication.activePopupWidget()
+        if isinstance(popup, QtGui.QAbstractItemView) and not popup.property("vim_popup"):
+            if popup.focusProxy() is not None and mode_of(popup.focusProxy()) == "insert":
+                popup.setProperty("vim_popup", True)
+                popup.installEventFilter(self)
+
+    def hold(self, w, key, repeated):
+        """The mapping that key completes in a number field, or None to type the key.
+
+        A number field may refuse letters, or write its value after each of them. So
+        the start of e.g. jj is HELD back until it is clear what follows.
+        """
+        resolve = keys.active.resolve
+        mapping, longer = resolve("i", "text", self.held + (key,))
+        if mapping is None and not longer and self.held:
+            self.release()  # they led nowhere
+            mapping, longer = resolve("i", "text", (key,))
+        if mapping is not None:
+            self.held, self.held_for = (), None
+            return mapping
+        if not longer or repeated:
+            self.release()
+            return None
+        self.held = held = self.held + (key,)
+        self.held_for = w
+        QtCore.QTimer.singleShot(
+            vimui.option("timeoutlen"), lambda: self.release() if self.held is held else None
+        )
+        return HELD
+
+    def release(self):
+        """Type the letters that were held back. No number or unit contains a j."""
+        text = "".join(k for k in self.held if len(k) == 1 and k != "j")
+        field, self.held, self.held_for = self.held_for, (), None
+        try:
+            if text:
+                field.insert(text)
+        except RuntimeError:
+            pass  # closed in the meantime
 
     def to_normal(self, w):
         w.deselect()
@@ -85,6 +255,7 @@ class VimFilter(QtCore.QObject):
             self.normal_code(w, mapping.code)
         elif mapping.name.startswith("window_"):
             # leave a task panel field; a rename has to be finished first
+            w = getattr(w, "owner", w)
             view = w.parent() and w.parent().parent()
             if not isinstance(view, QtGui.QAbstractItemView):
                 from . import vimnav
@@ -282,7 +453,7 @@ class InsertKeys:
         self.clear()
 
     def clear(self):
-        self.typed, self.field, self.at = (), None, 0.0
+        self.typed, self.at = (), 0.0
 
     def letters(self):
         return "".join(k for k in self.typed if len(k) == 1)
@@ -292,7 +463,6 @@ class InsertKeys:
         now, resolve = time.monotonic(), keys.active.resolve
         if (
             repeated
-            or self.field is not w
             or now - self.at > vimui.option("timeoutlen") / 1000
             or w.hasSelectedText()
             or not w.text()[: w.cursorPosition()].endswith(self.letters())
@@ -313,7 +483,7 @@ class InsertKeys:
             self.before = w.text()
             end = w.selectionStart() + len(w.selectedText())
             self.replaced = end if w.hasSelectedText() else 0
-        self.typed, self.field, self.at = self.typed + (key,), w, now
+        self.typed, self.at = self.typed + (key,), now
         return None
 
     def take_back(self, w):
@@ -332,6 +502,7 @@ class InsertKeys:
                 w.backspace()
 
 
+HELD = object()
 insert_keys = InsertKeys()
 sequence = Sequence(keys.active)
 on_mode = None  # called after every mode change
@@ -340,13 +511,13 @@ _filter = None
 
 def watch(editor):
     """Add vim keys to a field that never gets the application's focus."""
-    if _filter is not None and editor.property("vim_mode") is None:
+    if _filter is not None and mode_of(editor) is None:
         _filter.attach(None, editor)
 
 
 def stay_first(editor):
     """Qt puts its own filter before ours whenever it saves the value of a list's field."""
-    if editor.property("vim_mode") is not None:
+    if mode_of(editor) is not None:
         editor.installEventFilter(_filter)
 
 
