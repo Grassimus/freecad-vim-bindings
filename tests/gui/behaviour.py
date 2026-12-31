@@ -2452,6 +2452,20 @@ def App_new(name):
     keys("\x1b")
 
 
+def test_config_escape_cancels_a_tool_from_its_field():
+    use_config(
+        "vim.keymap.set('i', 'jj', fc.text_normal)\nvim.keymap.delete('i', '<Esc>', panel='text')"
+    )
+    pad = pad_document().Pad
+    for typed in ("^a27", "^a27jj"):
+        tree_at("Pad")
+        keys(key("tree_open"), 900)
+        keys(typed, 60)
+        keys("\x1b", 500)
+        equal((typed, vimnav.is_editing(), pad.Length.Value), (typed, False, 10))
+        equal((typed, focus(), round(pad.Shape.Volume)), (typed, "TreeWidget", 1000))
+
+
 def test_config_escape_keys():
     use_config("""
 vim.keymap.set("i", "jk", "<Esc>")
