@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Keys for the model tree and the property editor (yazi-like)."""
 
+import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimpaste, vimui
+from . import vimline, vimpaste, vimui
 from .fuzzy import occurrences
 
 Qt = QtCore.Qt
@@ -43,6 +44,91 @@ def selected_object():
     return next(iter(Gui.Selection.getSelection()), None)
 
 
+class PropertyField(QtCore.QObject):
+    """The open field of a property. FreeCAD writes every change at once, so this
+    notes the old value and brings it back when the field is cancelled."""
+
+    def __init__(self, nav):
+        super().__init__(nav)
+        self.nav, self.field = nav, None
+
+    def attach(self, w):
+        """The focus moved to w."""
+        if w is self.field or isinstance(w.window(), QtGui.QDialog):
+            return  # e.g. in the dialog for an expression
+        self.stop()
+        if not isinstance(w, (QtGui.QLineEdit, QtGui.QAbstractSpinBox)):
+            return
+        view = w.parentWidget()
+        while view is not None and not is_list(view):
+            view = view.parentWidget()
+        if view is None or is_tree(view) or w.property("vim_off"):
+            return
+        self.field, self.name, self.old = w, None, []
+        self.expressions = self.all_expressions()
+        App.addDocumentObserver(self)
+        QtGui.QApplication.instance().installEventFilter(self)
+
+    def stop(self):
+        if self.field is not None:
+            self.field = None
+            App.removeDocumentObserver(self)
+            QtGui.QApplication.instance().removeEventFilter(self)
+
+    def eventFilter(self, w, ev):
+        """Qt would close the field before the addon sees Esc."""
+        if ev.type() in (QtCore.QEvent.KeyPress, QtCore.QEvent.ShortcutOverride):
+            if w is self.field:
+                vimline.stay_first(w)
+                w.installEventFilter(self.nav)
+        return False
+
+    @staticmethod
+    def all_expressions():
+        return [o.ExpressionEngine for o in Gui.Selection.getSelection()]
+
+    def slotBeforeChangeObject(self, obj, name):
+        """Called by FreeCAD. The first change is the edited property."""
+        if self.name in (None, name) and all(o is not obj for o, *_ in self.old):
+            self.name = name
+            self.old.append((obj, getattr(obj, name), "Touched" in obj.State))
+
+    def cancel(self, w):
+        """Esc is about to close the field w."""
+        if w is not self.field:
+            return
+        self.stop()
+        if not self.old or self.all_expressions() != self.expressions:
+            return  # nothing changed, or already confirmed in its own dialog
+        if self.has_transaction():
+            App.closeActiveTransaction(True)  # leaves no undo step
+            for obj, _, touched in self.old:
+                if not touched:  # nothing was recomputed yet
+                    obj.purgeTouched()
+        self.restore()
+        QtCore.QTimer.singleShot(0, self.restore)  # the closing field may write again
+
+    def restore(self):
+        """A tool's transaction must stay open, so there the value is set again."""
+        for obj, value, _ in self.old:
+            try:
+                if getattr(obj, self.name) != value:
+                    setattr(obj, self.name, value)
+            except (ReferenceError, RuntimeError):
+                pass  # the object is gone
+
+    def has_transaction(self):
+        """Did FreeCAD open a transaction for this field? It may belong to a tool.
+
+        It is called "Edit Pad.Length", or "Edit property Length..." for several objects.
+        """
+        title = (App.getActiveTransaction() or ("",))[0].rstrip(".")
+        if any(title.endswith(" %s.%s" % (obj.Name, self.name)) for obj, *_ in self.old):
+            return True
+        several = len(Gui.Selection.getSelection()) > 1 and not Gui.Control.activeDialog()
+        return several and title.endswith(" " + self.name)
+
+
 class TreeKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
@@ -51,6 +137,7 @@ class TreeKeys(QtCore.QObject):
         self.anchor = None  # start of the visual range
         self.query, self.backwards = "", False
         self.combo = None  # (dropdown field, its list), opened to edit a property
+        self.field = PropertyField(nav)
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
     def mode(self, view):
