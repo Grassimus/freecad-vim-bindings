@@ -381,6 +381,7 @@ class NavFilter(QtCore.QObject):
         if not new.property("vim_nav"):
             new.setProperty("vim_nav", True)
             new.installEventFilter(self)
+        self.tree.field.attach(new)
         self.tasks.searching = None
         self.tasks.dropdown_shown(new)
         if self.explicit is not None and vimtasks.dropdown_of(new) is None:
@@ -631,6 +632,10 @@ class NavFilter(QtCore.QObject):
                 else:
                     ev.accept()
                 return True
+        if key == "<Esc>" and press:
+            number = isinstance(w, QtGui.QAbstractSpinBox)  # has no modes
+            if number or not keys.active.resolve(mode, "text", (key,))[0]:
+                self.tree.field.cancel(w)
         return self.tasks.field_key(w, key, press, ev)
 
     def place(self, w, table):
@@ -639,7 +644,7 @@ class NavFilter(QtCore.QObject):
             return "v" if self.sheet.anchor is not None else "n", "sheet"
         if vimtree.is_list(w) and self.plain_keys_allowed(w):
             if vimtree.is_tree(w):
-                return "v" if w is self.tree.view else "n", "tree"
+                return "v" if self.tree.in_range(w) else "n", "tree"
             return "n", "properties"
         if isinstance(w, QtGui.QComboBox):
             return "n", None
@@ -674,6 +679,11 @@ class NavFilter(QtCore.QObject):
         if vimtasks.dropdown_of(w) is not None:
             everywhere = False  # nothing else may start before the list is closed
         result = self.keys.peek(key, mode, panel, everywhere)
+        if result is not None and any(m.name == "tree_unmark" for m in result[0]):
+            marking = self.tree.marking
+            if begun or not marking:  # without marks, Esc is FreeCAD's
+                rest = [m for m in result[0] if m.name != "tree_unmark"]
+                result = (rest, (), None) if rest or marking else None
         if not press:
             if result is None:
                 return table is not None and self.sheet_swallows(key)

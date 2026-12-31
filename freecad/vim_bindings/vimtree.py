@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Keys for the model tree and the property editor (yazi-like)."""
 
+import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import vimpaste, vimui
+from . import vimline, vimpaste, vimui
 from .fuzzy import occurrences
 
 Qt = QtCore.Qt
@@ -43,18 +44,115 @@ def selected_object():
     return next(iter(Gui.Selection.getSelection()), None)
 
 
+class PropertyField(QtCore.QObject):
+    """The open field of a property. FreeCAD writes every change at once, so this
+    notes the old value and brings it back when the field is cancelled."""
+
+    def __init__(self, nav):
+        super().__init__(nav)
+        self.nav, self.field = nav, None
+
+    def attach(self, w):
+        """The focus moved to w."""
+        if w is self.field or isinstance(w.window(), QtGui.QDialog):
+            return  # e.g. in the dialog for an expression
+        self.stop()
+        if not isinstance(w, (QtGui.QLineEdit, QtGui.QAbstractSpinBox)):
+            return
+        view = w.parentWidget()
+        while view is not None and not is_list(view):
+            view = view.parentWidget()
+        if view is None or is_tree(view) or w.property("vim_off"):
+            return
+        self.field, self.name, self.old = w, None, []
+        self.expressions = self.all_expressions()
+        App.addDocumentObserver(self)
+        QtGui.QApplication.instance().installEventFilter(self)
+
+    def stop(self):
+        if self.field is not None:
+            self.field = None
+            App.removeDocumentObserver(self)
+            QtGui.QApplication.instance().removeEventFilter(self)
+
+    def eventFilter(self, w, ev):
+        """Qt would close the field before the addon sees Esc."""
+        if ev.type() in (QtCore.QEvent.KeyPress, QtCore.QEvent.ShortcutOverride):
+            if w is self.field:
+                vimline.stay_first(w)
+                w.installEventFilter(self.nav)
+        return False
+
+    @staticmethod
+    def all_expressions():
+        return [o.ExpressionEngine for o in Gui.Selection.getSelection()]
+
+    def slotBeforeChangeObject(self, obj, name):
+        """Called by FreeCAD. The first change is the edited property."""
+        if self.name in (None, name) and all(o is not obj for o, *_ in self.old):
+            self.name = name
+            self.old.append((obj, getattr(obj, name), "Touched" in obj.State))
+
+    def cancel(self, w):
+        """Esc is about to close the field w."""
+        if w is not self.field:
+            return
+        self.stop()
+        if not self.old or self.all_expressions() != self.expressions:
+            return  # nothing changed, or already confirmed in its own dialog
+        if self.has_transaction():
+            App.closeActiveTransaction(True)  # leaves no undo step
+            for obj, _, touched in self.old:
+                if not touched:  # nothing was recomputed yet
+                    obj.purgeTouched()
+        self.restore()
+        QtCore.QTimer.singleShot(0, self.restore)  # the closing field may write again
+
+    def restore(self):
+        """A tool's transaction must stay open, so there the value is set again."""
+        for obj, value, _ in self.old:
+            try:
+                if getattr(obj, self.name) != value:
+                    setattr(obj, self.name, value)
+            except (ReferenceError, RuntimeError):
+                pass  # the object is gone
+
+    def has_transaction(self):
+        """Did FreeCAD open a transaction for this field? It may belong to a tool.
+
+        It is called "Edit Pad.Length", or "Edit property Length..." for several objects.
+        """
+        title = (App.getActiveTransaction() or ("",))[0].rstrip(".")
+        if any(title.endswith(" %s.%s" % (obj.Name, self.name)) for obj, *_ in self.old):
+            return True
+        several = len(Gui.Selection.getSelection()) > 1 and not Gui.Control.activeDialog()
+        return several and title.endswith(" " + self.name)
+
+
 class TreeKeys(QtCore.QObject):
     def __init__(self, nav):
         super().__init__(nav)
         self.nav = nav
-        self.view = None  # tree that is in visual mode
+        self.view = None  # tree with a range or marks; its cursor does not select
         self.anchor = None  # start of the visual range
+        self.marking = False  # the selected items are marks
+        self.before = []  # the marks a range is added to
+        self.selecting = False  # we change the selection, not the user or FreeCAD
         self.query, self.backwards = "", False
         self.combo = None  # (dropdown field, its list), opened to edit a property
+        self.field = PropertyField(nav)
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
+        self.changes = Changes(self)
+        Gui.Selection.addObserver(self.changes)
+        App.addDocumentObserver(self.changes)
+
+    def in_range(self, view):
+        return view is self.view and self.anchor is not None
 
     def mode(self, view):
-        return "VISUAL" if view is self.view else "NORMAL"
+        if self.in_range(view):
+            return "VISUAL"
+        return "MARK" if view is self.view else "NORMAL"
 
     def cursor_spot(self):
         view = self.view
@@ -83,7 +181,11 @@ class TreeKeys(QtCore.QObject):
                 self.view.viewport().removeEventFilter(self)
             except RuntimeError:
                 pass
-        self.view, self.anchor = None, None
+        if self.marking:  # the cursor may be on an item without a mark
+            view = self.view
+            QtCore.QTimer.singleShot(0, lambda: self.to_selection(view))
+            QtCore.QTimer.singleShot(0, self.nav.show_mode)
+        self.view, self.anchor, self.marking, self.before = None, None, False, []
         self.frame.update()
 
     def eventFilter(self, _w, ev):
@@ -121,6 +223,7 @@ class TreeKeys(QtCore.QObject):
                 break
             step = view.indexBelow(step)
         chosen = QtCore.QItemSelection()
+        wanted += [QtCore.QModelIndex(i) for i in self.before]
         for i in wanted:
             if i.isValid() and view.itemFromIndex(i).type() == OBJECT_ITEM:
                 chosen.merge(QtCore.QItemSelection(i, i), QItemSelectionModel.Select)
@@ -128,9 +231,54 @@ class TreeKeys(QtCore.QObject):
             chosen, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
         )
 
+    # -- marks ------------------------------------------------------------
+    def mark(self, view, index):
+        """Mark the item, or take the mark away. The marks are FreeCAD's selection."""
+        model = view.selectionModel()
+        if self.in_range(view):  # the whole range becomes marks
+            self.anchor = None
+        elif view.itemFromIndex(index).type() != OBJECT_ITEM:
+            vimui.message("Only objects can be marked")
+            return
+        elif self.elsewhere(view, index):
+            model.select(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+        elif self.marking or model.selectedRows() != [index]:
+            model.select(index, QItemSelectionModel.Toggle | QItemSelectionModel.Rows)
+        if not model.hasSelection():
+            self.unmark(view, index)
+            return
+        self.start(view)
+        self.marking = True
+        self.frame.update()
+
+    @staticmethod
+    def elsewhere(view, index):
+        """Is something selected in another document than this item's?"""
+
+        def document(i):
+            while i.parent().isValid():
+                i = i.parent()
+            return i
+
+        rows = view.selectionModel().selectedRows()
+        return any(document(i) != document(index) for i in rows)
+
+    def unmark(self, view, index):
+        self.stop()
+        view.selectionModel().setCurrentIndex(
+            index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+        )
+
     # -- keys -------------------------------------------------------------
     def key(self, view, k):
         """Do what an action's code in keys.py stands for."""
+        self.selecting = True
+        try:
+            self.do(view, k)
+        finally:
+            self.selecting = False
+
+    def do(self, view, k):
         index = self.current(view)
         if k == "gg":
             self.goto(view, view.model().index(0, 0))
@@ -178,15 +326,19 @@ class TreeKeys(QtCore.QObject):
             self.edit(view, index.sibling(index.row(), 1))
 
     def tree_key(self, view, k, index):
-        if k == "v" and self.view is not view:
+        if k == "v" and not self.in_range(view):
+            if self.elsewhere(view, index):
+                self.stop()
             self.start(view)
+            if self.marking:
+                rows = view.selectionModel().selectedRows()
+                self.before = [QtCore.QPersistentModelIndex(i) for i in rows]
             self.anchor = QtCore.QPersistentModelIndex(index)
             self.goto(view, index)
-        elif k in ("v", "esc"):  # leave visual mode, back to a single item
-            self.stop()
-            view.selectionModel().setCurrentIndex(
-                index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
-            )
+        elif k == "m" or k in ("v", "esc") and self.marking:  # the range stays marked
+            self.mark(view, index)
+        elif k in ("v", "esc", "unmark"):  # back to a single item
+            self.unmark(view, index)
         elif k == "r":
             self.stop()
             self.edit(view, index)
@@ -209,7 +361,7 @@ class TreeKeys(QtCore.QObject):
         if not view.model().hasChildren(index):
             return
         view.setExpanded(index, not view.isExpanded(index))
-        if view is self.view:
+        if self.in_range(view):
             start = QtCore.QModelIndex(self.anchor)
             while start.isValid() and start != index:
                 start = start.parent()
@@ -363,6 +515,20 @@ class TreeKeys(QtCore.QObject):
         vimui.message("Not found: " + self.query)
 
 
+class Changes:
+    """Ends marking when something else changes the selection or the document."""
+
+    def __init__(self, keys):
+        self.keys = keys
+
+    def end(self, *_args):
+        if self.keys.marking and not self.keys.selecting:
+            self.keys.stop()
+
+    addSelection = removeSelection = setSelection = clearSelection = end
+    slotActivateDocument = end
+
+
 class Matches(QtGui.QWidget):
     """Lies over the tree and paints the matching letters again, in colour.
 
@@ -419,7 +585,7 @@ class Matches(QtGui.QWidget):
             option.decorationSize = QtCore.QSize(wide.width() * high // wide.height(), high)
         if selected not in self.colours:
             back = vimui.item_back(view, option, self.back)
-            self.colours[selected] = vimui.match_colour(back, selected)
+            self.colours[selected] = vimui.match_colour(back)
         area = style.subElementRect(QtGui.QStyle.SE_ItemViewItemText, option, view)
         margin = style.pixelMetric(QtGui.QStyle.PM_FocusFrameHMargin, None, view) + 1
         area.adjust(margin, 0, -margin, 0)
