@@ -24,6 +24,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
 - Text fields in normal mode have the accent colour, with readable text in light and dark themes.
 - `m` in the tree marks items that are not next to each other. `v` adds a range, `Esc` clears the marks.
+- Normal, insert and visual mode in number and formula fields, too: in tool panels, properties and dialogs. In a tool panel, `j` and `k` in normal mode go to the next or previous field.
 - Works with FreeCAD 1.1.0.
 - Works on macOS. `<C-...>` is the Control key there, and Command stays with FreeCAD.
 - The tree's `/` and `?` search colours the matching letters.
@@ -31,6 +32,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 
 ### Fixed
 - No more errors in the report view when `Enter` in a list closes that list, e.g. when choosing the plane of a new sketch.
+- `jj` or similar keys for normal mode keep the chosen row in a search.
 - With another key than `Esc` for normal mode, `Esc` in a field of a tool cancels the tool without keeping the typed value.
 - No more status bar warning in the report view at every start.
 - The box with the next keys is only as tall as its entries.

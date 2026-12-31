@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Keyboard cursor for the Tasks panel: hjkl to move, Enter to act."""
 
-import time
-
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
-from . import keys, vimui
+from . import keys, vimline, vimui
 
 Qt = QtCore.Qt
 CONTROLS = (
@@ -91,11 +89,10 @@ class TaskKeys(QtCore.QObject):
         super().__init__(nav)
         self.nav = nav
         self.cursor = None  # highlighted control
-        self.entered = None  # (field, old text) opened with Enter
+        self.entered = None  # (field, old text, exact old value) opened with Enter
         self.searching = None  # dropdown list that gets all letters, after /
         self.dropdown = None  # the open dropdown list
         self.passing = False  # a key for Qt, not for the addon
-        self.held, self.held_at = (), 0.0  # start of e.g. jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
         self.row_frame = vimui.CursorFrame(self.row_spot, self)
 
@@ -259,7 +256,8 @@ class TaskKeys(QtCore.QObject):
             elif isinstance(w, QtGui.QComboBox):
                 w.showPopup()
             else:
-                self.entered = (w, w.text() if hasattr(w, "text") else None)
+                text = w.text() if hasattr(w, "text") else None
+                self.entered = (w, text, w.property("rawValue"))
                 w.setFocus(Qt.ShortcutFocusReason)
                 if hasattr(w, "selectAll") and not isinstance(w, QtGui.QAbstractItemView):
                     w.selectAll()
@@ -270,11 +268,11 @@ class TaskKeys(QtCore.QObject):
     # -- while a field has the focus --------------------------------------
     def field_key(self, w, k, press, ev):
         panel = panel_of(w)
-        if panel is None:
-            return False
+        if panel is None or panel.window() is not w.window() or self.nav.inline_editor(w):
+            return False  # e.g. in the dialog for a formula, or a name in a list
         opened = self.entered is not None and self.entered[0] is w and self.nav.explicit is panel
-        if k == "<Esc>" and isinstance(w, QtGui.QLineEdit):
-            mode = w.property("vim_mode")
+        if k == "<Esc>":
+            mode = vimline.mode_of(w)
             to_normal = (k,) in keys.active.keys_for("i", "text", "text_normal")
             if mode == "visual" or mode == "insert" and to_normal:
                 return False  # vimline.py goes back to normal mode first
@@ -284,7 +282,13 @@ class TaskKeys(QtCore.QObject):
             else:
                 ev.accept()
             return True
-        if isinstance(w, QtGui.QAbstractSpinBox) and self.number_key(w, panel, k, press, ev):
+        if self.is_ours(w, k):
+            if press:
+                self.cursor = w
+                self.leave(w, panel, False)
+                self.nav.panel_key(QtGui.QApplication.focusWidget(), k, press, ev, None)
+            else:
+                ev.accept()
             return True
         if k == "<Esc>" and press:
             # FreeCAD cancels the tool now. A field hands over its value when it loses
@@ -294,50 +298,22 @@ class TaskKeys(QtCore.QObject):
                 button.setFocus(Qt.OtherFocusReason)
         return False
 
-    def number_key(self, w, panel, k, press, ev):
-        """Esc or e.g. jj leaves a number field. Letters are held back until then."""
-        wanted = keys.active.keys_for("i", "text", "text_normal")
-        now = time.monotonic()
-        held = self.held if now - self.held_at <= vimui.option("timeoutlen") / 1000 else ()
-        typed = held + (k,)
-        if not any(s[: len(typed)] == typed for s in wanted):
-            typed = (k,)
-        used = any(s[: len(typed)] == typed for s in wanted)
-        if not press:
-            if used:
-                ev.accept()
-            return used
-        if typed in wanted:
-            self.held = ()
-            self.cursor = w
-            self.leave(w, panel, False)
-            return True
-        if len(typed) == 1:
-            self.release(w)  # the letters before led nowhere
-        if used:
-            self.held, self.held_at = typed, now
-            if any(key != "j" for key in typed):
-                QtCore.QTimer.singleShot(
-                    vimui.option("timeoutlen"),
-                    lambda: self.release(w) if self.held == typed else None,
-                )
-        return used
-
-    def release(self, w):
-        """Type letters that were held back. No number or unit contains a j."""
-        text, self.held = "".join(k for k in self.held if len(k) == 1 and k != "j"), ()
-        try:
-            field = w.findChild(QtGui.QLineEdit)
-            if text and field is not None:
-                field.insert(text)
-        except RuntimeError:
-            pass  # closed in the meantime
+    @staticmethod
+    def is_ours(w, k):
+        """A key without a meaning in the field, in normal mode, is one of the panel."""
+        if vimline.mode_of(w) != "normal" or vimline.busy(w) or k.isdigit():
+            return False
+        if k in ("<CR>", "<Esc>") or any(keys.active.resolve("n", "text", (k,))):
+            return False
+        return any(keys.active.resolve("n", "tasks", (k,)))
 
     def leave(self, w, panel, restore):
         if restore and self.entered and self.entered[1] is not None:
             field = w if isinstance(w, QtGui.QLineEdit) else w.findChild(QtGui.QLineEdit)
-            if field is not None:
+            if field is not None and field.text() != self.entered[1]:
                 field.setText(self.entered[1])
+                if self.entered[2] is not None:  # the text is rounded
+                    w.setProperty("rawValue", self.entered[2])
         self.entered = None
         self.enter(panel)
         self.nav.show_mode()
