@@ -66,7 +66,7 @@ def closing_button(role=QtGui.QDialogButtonBox.RejectRole):
 def controls(panel):
     """Visible controls, without the inner parts of other controls."""
     result = []
-    for w in panel.findChildren(QtGui.QWidget):
+    for w in vimui.inside(panel, QtGui.QWidget):
         if not isinstance(w, CONTROLS) or not w.isVisible() or not w.isEnabled():
             continue
         p, inner = w.parentWidget(), False
@@ -135,7 +135,7 @@ class TaskKeys(QtCore.QObject):
         area = next(
             (
                 a
-                for a in panel.findChildren(QtGui.QScrollArea)
+                for a in vimui.inside(panel, QtGui.QScrollArea)
                 if a.isVisible() and a.focusPolicy() != Qt.NoFocus
             ),
             None,

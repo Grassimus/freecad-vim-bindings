@@ -10,6 +10,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
+import shiboken6
 import Sketcher
 from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
@@ -2694,6 +2695,21 @@ def test_dropdown_in_a_dialog():
     keys("jk", 60)
     equal(combos[1].currentText(), "jk")
     box.close()
+
+
+def test_deleted_fields_of_a_task_panel_are_known():
+    """FreeCAD's panels in Python: PySide took their deleted fields for living ones, and crashed."""
+    document("Lid")
+    Gui.activateWorkbench("DraftWorkbench")
+    Gui.runCommand("Draft_Line")
+    wait(900)
+    tasks = next(p for p in vimnav._panels() if p[0] == "Tasks")[1]
+    fields = vimtasks.controls(vimtasks.panel_of(tasks))
+    equal(sum(w.metaObject().className() == "Gui::InputField" for w in fields) > 2, True)
+    vimnav.leave_editing()
+    wait(700)
+    # only counted, because looking at one of them can crash
+    equal((vimnav.tool_open(), sum(map(shiboken6.isValid, fields))), (False, 0))
 
 
 def test_task_panel():

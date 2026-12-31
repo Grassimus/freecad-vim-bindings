@@ -7,6 +7,11 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
+try:
+    from shiboken6 import Shiboken
+except ImportError:  # FreeCAD with Qt 5
+    import shiboken2 as Shiboken
+
 from . import keys, table
 from .keymap import pressed
 
@@ -44,6 +49,24 @@ def key_name(ev):
     mods = ev.modifiers()
     held = Qt.ControlModifier, Qt.ShiftModifier, Qt.AltModifier, Qt.MetaModifier
     return pressed(SPECIAL.get(ev.key()), ev.key(), ev.text(), *(bool(mods & m) for m in held))
+
+
+def inside(panel, kind):
+    """panel.findChildren(kind), for a panel that may be made in Python.
+
+    PySide does not notice when Qt deletes the widgets that FreeCAD loads for such a
+    panel, and findChildren keeps them. A new widget at the same place in memory
+    then gets the old Python object, and FreeCAD crashes. So tell PySide.
+    """
+    found = []
+    for child in panel.findChildren(QtCore.QObject):
+        if not child.property("vim_watched"):
+            child.setProperty("vim_watched", True)
+            if b"_PySideInvalidatePtr" not in map(bytes, child.dynamicPropertyNames()):
+                child.destroyed.connect(lambda *_, child=child: Shiboken.invalidate(child))
+        if isinstance(child, kind):
+            found.append(child)
+    return found
 
 
 def after_timeout(sequence, run):

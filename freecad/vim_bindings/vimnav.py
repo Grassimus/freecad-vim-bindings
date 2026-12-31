@@ -202,7 +202,7 @@ def _panels():
             target = next(
                 (
                     c
-                    for c in body.findChildren(QtGui.QWidget)
+                    for c in vimui.inside(body, QtGui.QWidget)
                     if c.isVisibleTo(body) and c.isEnabled() and c.focusPolicy() & Qt.TabFocus
                 ),
                 None,
