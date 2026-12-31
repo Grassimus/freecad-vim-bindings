@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, feat/macos]
   pull_request:
 
 permissions:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   checks:
+    if: github.ref != 'refs/heads/feat/macos'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +22,7 @@ jobs:
       - run: pytest
 
   freecad:
+    if: github.ref != 'refs/heads/feat/macos'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -35,3 +37,24 @@ jobs:
           cache-environment: true
       - run: sudo apt-get update && sudo apt-get install -y xvfb openbox libegl1 libgl1
       - run: python tests/gui/run.py
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["--part 1/2", "--part 2/2", "--shortcuts"]
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: freecad
+          create-args: -c conda-forge freecad=26.3
+          cache-environment: true
+      - run: |
+          (python tests/gui/run.py ${{ matrix.part }} 2>&1; echo $? > code) | tee out.txt
+          test "$(cat code)" = 0 || { python .github/annotate.py out.txt; exit 1; }
