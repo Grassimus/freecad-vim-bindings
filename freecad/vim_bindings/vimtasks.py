@@ -18,6 +18,14 @@ CONTROLS = (
     QtGui.QSlider,
 )
 
+LIST_KEYS = {
+    "j": Qt.Key_Down,
+    "k": Qt.Key_Up,
+    "gg": Qt.Key_Home,
+    "G": Qt.Key_End,
+    "enter": Qt.Key_Return,
+}
+
 
 def panel_of(w):
     """The Tasks panel that contains w, if any."""
@@ -26,6 +34,25 @@ def panel_of(w):
             return w
         w = w.parentWidget()
     return None
+
+
+def dropdown_of(w):
+    """The combo box whose open list is w, if any."""
+    try:
+        popup = w.parentWidget() if isinstance(w, QtGui.QAbstractItemView) else None
+        if popup is not None and popup.metaObject().className() == "QComboBoxPrivateContainer":
+            return popup.parentWidget()
+    except RuntimeError:
+        pass  # closed in the meantime
+    return None
+
+
+def show_chosen(w):
+    """Start an open dropdown list at its value. After Esc, Qt starts where you left."""
+    combo = dropdown_of(w)
+    if combo is not None and combo.currentIndex() >= 0:
+        row, column = combo.currentIndex(), combo.modelColumn()
+        w.setCurrentIndex(w.model().index(row, column, w.rootIndex()))
 
 
 def closing_button(role=QtGui.QDialogButtonBox.RejectRole):
@@ -65,6 +92,9 @@ class TaskKeys(QtCore.QObject):
         self.nav = nav
         self.cursor = None  # highlighted control
         self.entered = None  # (field, old text) opened with Enter
+        self.searching = None  # dropdown list that gets all letters, after /
+        self.dropdown = None  # the open dropdown list
+        self.passing = False  # a key for Qt, not for the addon
         self.held, self.held_at = (), 0.0  # start of e.g. jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
 
@@ -113,10 +143,7 @@ class TaskKeys(QtCore.QObject):
         """Do what an action's code in keys.py stands for."""
         panel = panel_of(w)
         if isinstance(w, QtGui.QAbstractItemView):  # a list opened with Enter
-            if k == "esc":
-                self.enter(panel)
-            else:
-                self.arrow(w, k)
+            self.list_key(w, k, panel)
             return
         everything = self.ordered(panel)
         if not everything:
@@ -134,6 +161,32 @@ class TaskKeys(QtCore.QObject):
             self.cursor = self.neighbour(panel, everything, k)
         self.reveal(self.cursor)
         self.frame.update()
+
+    def dropdown_shown(self, w):
+        """Once for each opening: a closing list can get the focus again."""
+        if dropdown_of(w) is None:
+            self.dropdown = None
+        elif w is not self.dropdown:
+            self.dropdown = w
+            show_chosen(w)
+
+    def list_key(self, w, k, panel):
+        combo = dropdown_of(w)
+        if k == "esc":
+            if combo is not None:
+                combo.hidePopup()
+            else:
+                self.enter(panel)
+        elif k == "/":
+            if combo is not None:
+                self.searching = w
+                vimui.message("Type to search, Enter chooses")
+        elif k.startswith("ctrl"):
+            height = max(1, w.visualRect(w.currentIndex()).height())
+            for _ in range(max(1, w.viewport().height() // height // 2)):
+                self.pass_key(w, Qt.Key_Down if k == "ctrl-d" else Qt.Key_Up)
+        else:
+            self.pass_key(w, LIST_KEYS[k])
 
     def neighbour(self, panel, everything, k):
         here = _rect(self.cursor, panel)
@@ -167,11 +220,14 @@ class TaskKeys(QtCore.QObject):
                 return
             p = p.parentWidget()
 
-    @staticmethod
-    def arrow(w, k):
+    def pass_key(self, w, key):
         from .vimtree import send_key
 
-        send_key(w, Qt.Key_Down if k == "j" else Qt.Key_Up)
+        self.passing = True
+        try:
+            send_key(w, key)
+        finally:
+            self.passing = False
 
     def activate(self, w):
         try:

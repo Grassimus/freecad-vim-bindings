@@ -370,6 +370,8 @@ class NavFilter(QtCore.QObject):
     def attach(self, old, new):
         if old is not None:
             self.remember_focus(old, new)
+        if self.tasks.dropdown is not None and (new is None or vimtasks.dropdown_of(new) is None):
+            self.tree.dropdown_closed()
         if new is None:
             return
         self.watch_tool()
@@ -379,7 +381,9 @@ class NavFilter(QtCore.QObject):
         if not new.property("vim_nav"):
             new.setProperty("vim_nav", True)
             new.installEventFilter(self)
-        if self.explicit is not None:
+        self.tasks.searching = None
+        self.tasks.dropdown_shown(new)
+        if self.explicit is not None and vimtasks.dropdown_of(new) is None:
             try:
                 if not (new is self.explicit or self.explicit.isAncestorOf(new)):
                     self.explicit = None
@@ -573,12 +577,17 @@ class NavFilter(QtCore.QObject):
             self.chosen(w)
         if kind != KeyPress and kind != ShortcutOverride:
             return False
-        if QtGui.QApplication.activeModalWidget() is not None:
+        if self.tasks.passing:
+            return False
+        dropdown = vimtasks.dropdown_of(w) is not None
+        if QtGui.QApplication.activeModalWidget() is not None and not dropdown:
             return False
         focus = QtGui.QApplication.focusWidget()
         if w is not focus and not (focus is None and w is Gui.getMainWindow()):
             return False  # passed on by a child, e.g. Enter in a rename field
         press, key = kind == KeyPress, vimui.key_name(ev)
+        if dropdown:
+            return self.dropdown_key(w, key, press, ev)
         self.watch_tool()  # before chosen(): the tool may have moved the focus
         self.chosen(w)
         table = vimsheet.table_of(w)
@@ -600,6 +609,14 @@ class NavFilter(QtCore.QObject):
         used = self.panel_key(w, key, press, ev, table)
         if used and not press:
             ev.accept()
+        return used
+
+    def dropdown_key(self, w, key, press, ev):
+        """Keys of an open dropdown list. The others search in it, as in Qt."""
+        ours = self.tasks.searching is not w or key == "<Esc>"
+        used = ours and self.panel_key(w, key, press, ev, None)
+        if not press and (used or len(key) == 1):
+            ev.accept()  # not a shortcut of FreeCAD
         return used
 
     def text_key(self, w, key, press, ev):
@@ -626,6 +643,8 @@ class NavFilter(QtCore.QObject):
             return "n", "properties"
         if isinstance(w, QtGui.QComboBox):
             return "n", None
+        if vimtasks.dropdown_of(w) is not None:
+            return "n", "list"
         if self.in_tasks(w) and self.explicit is not None:
             return "n", "list" if isinstance(w, QtGui.QAbstractItemView) else "tasks"
         if isinstance(w, QtGui.QGraphicsView) or w is Gui.getMainWindow():
@@ -652,6 +671,8 @@ class NavFilter(QtCore.QObject):
                 self.sheet.count += key
             return True
         everywhere = begun or len(key) > 1 or self.leader_starts(w, panel == "tree")
+        if vimtasks.dropdown_of(w) is not None:
+            everywhere = False  # nothing else may start before the list is closed
         result = self.keys.peek(key, mode, panel, everywhere)
         if not press:
             if result is None:

@@ -66,7 +66,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `j k` move, `l` expands or enters, `h` collapses or goes to the parent, `gg G Ctrl+d Ctrl+u` jump.
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
 - In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
-- In properties, Enter still edits the value.
+- In properties, Enter still edits the value. A value with a dropdown list gets the list keys described under Tasks.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. There is no other selection mode, and `Space` never selects.
 - `yy` copies, `dd` and `x` cut, `p` pastes. In a range, `y` and `d` are enough. `u` and `Ctrl+r` undo and redo.
 - `p` pastes into the same folder, part or body as the selected object, directly below it. If a folder, part or body is selected, the copy goes into it, at the end. If the copy is not allowed there, the next outer container is used. Paste and move are one undo step, and the copies are selected afterwards.
@@ -78,6 +78,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `hjkl gg G` move a visible cursor between controls. Enter presses, toggles or edits.
 - In a field opened that way, Enter keeps the value and Esc restores it.
 - In a number field that a tool focused itself, Esc leaves the field and keeps the value; Esc again closes the tool. Enter still means OK.
+- In an open dropdown list, also in dialogs: `j k gg G Ctrl+d Ctrl+u` move, Enter chooses, Esc closes the list and keeps the old value. `/` and then typing jumps to an entry; there, too, Enter chooses and Esc keeps the old value. Other letters search at once, as in Qt.
 
 ### Spreadsheets
 
@@ -209,7 +210,7 @@ vim.keymap.delete("n", "ZQ")
 - `lhs` accepts nvim's notation: `<leader>`, `<C-h>`, `<S-h>`, `<Space>`, `<CR>`, `<Esc>`, `<F7>`, and sequences.
 - `<A-…>` is not supported, because Alt opens menus.
 - `rhs` is `<cmd>…<CR>` with anything the `:` line accepts, a built-in action from `fc`, a Python function, or `<Esc>` in insert mode.
-- `desc` is shown in the which-key box, in `<leader>sk` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
+- `desc` is shown in the which-key box, in `<leader>sk` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel, and every open dropdown list), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
 - Without `panel`, an action from `fc` works in its own panels. Anything else works everywhere except in `text`, `picker` and `cmdline`; in insert mode it works in `text`.
 - `delete` without `panel` removes the key from all panels except those three; in insert mode from all.
 - Every built-in key has a named action and is registered the same way, so each one can be moved or removed. `ACTIONS` in `keys.py` lists them. Counts, Enter and Esc in fields, and the `/` field are fixed.
