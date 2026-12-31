@@ -959,6 +959,8 @@ def test_search_formulas_in_a_sketch():
     equal(found_rows("formulas_sketch"), rows)
     equal((focus(), selected_parts()), ("View3DInventorViewer", [("S", ("Edge2",))]))
     view = Gui.ActiveDocument.ActiveView
+    view.getCameraNode().height.setValue(1)  # how far FreeCAD zooms depends on its version
+    wait(100)
     corner = view.getPointOnViewport(App.Vector(10, 5, 0))
     size = view.getSize()
     equal(corner[0] < size[0] and corner[1] < size[1], False)  # out of view at first
