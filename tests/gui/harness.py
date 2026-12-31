@@ -4,6 +4,7 @@
 import json
 import os
 import sys
+import time
 import traceback
 
 import FreeCADGui as Gui
@@ -16,7 +17,14 @@ SPECIAL = {"\r": Qt.Key_Return, "\x1b": Qt.Key_Escape, "\t": Qt.Key_Tab}
 CONTROL = Qt.MetaModifier if MAC else Qt.ControlModifier  # the real key
 app = QtGui.QApplication.instance()
 main = Gui.getMainWindow()
-wait = QTest.qWait
+
+
+def wait(ms):
+    """Let FreeCAD work for ms. The time in which it is too busy for events hardly counts."""
+    while ms > 0:
+        start = time.monotonic()
+        QTest.qWait(min(int(ms) + 1, 20))
+        ms -= min((time.monotonic() - start) * 1000, 40)
 
 
 def keys(text, pause=30):

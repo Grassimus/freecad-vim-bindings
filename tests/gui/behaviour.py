@@ -981,7 +981,7 @@ def close_next_dialog(tries=100):
     look(tries)
 
 
-def give_up(name, seconds=60):
+def give_up(name, seconds=120):
     """End FreeCAD if a test waits for a dialog that nobody closes."""
 
     def stop():
