@@ -93,6 +93,7 @@ class TaskKeys(QtCore.QObject):
         self.cursor = None  # highlighted control
         self.entered = None  # (field, old text) opened with Enter
         self.searching = None  # dropdown list that gets all letters, after /
+        self.dropdown = None  # the open dropdown list
         self.passing = False  # a key for Qt, not for the addon
         self.held, self.held_at = (), 0.0  # start of e.g. jj in a number field
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
@@ -160,6 +161,14 @@ class TaskKeys(QtCore.QObject):
             self.cursor = self.neighbour(panel, everything, k)
         self.reveal(self.cursor)
         self.frame.update()
+
+    def dropdown_shown(self, w):
+        """Once for each opening: a closing list can get the focus again."""
+        if dropdown_of(w) is None:
+            self.dropdown = None
+        elif w is not self.dropdown:
+            self.dropdown = w
+            show_chosen(w)
 
     def list_key(self, w, k, panel):
         combo = dropdown_of(w)
