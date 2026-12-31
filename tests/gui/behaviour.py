@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
-from freecad.vim_bindings import (
+from freecad.vim_bindings import (  # noqa: E402
     vimcmd,
     vimconfig,
     vimmacro,
@@ -28,7 +28,7 @@ from freecad.vim_bindings import (
     vimpick,
     vimsheet,
     vimui,
-)  # noqa: E402
+)
 
 FOLDER = tempfile.mkdtemp(dir=os.environ["HOME"])
 
@@ -1704,7 +1704,9 @@ def test_config_none_window_keys():
     use_config("")
     document("A")
     view_3d().setFocus()
-    keys("^wh", 100)
+    # on Linux, Ctrl+W closes the window, and FreeCAD's shortcuts win in the 3D view
+    taken = any(a.shortcut().toString() == "Ctrl+W" for a in main.findChildren(QtGui.QAction))
+    keys("^h" if taken else "^wh", 100)
     equal(focus() in ("TreeWidget", "PropertyEditor"), True)
     tree_at("A")
     keys("^wj", 100)
