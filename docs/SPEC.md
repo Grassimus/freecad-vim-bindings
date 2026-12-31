@@ -10,7 +10,7 @@ The defaults are vim's own keys: Esc leaves insert mode, `\` is the leader, and 
 
 ## Support
 
-FreeCAD 26.3 on Linux and 1.1.1 on Windows are tested. Older versions and macOS are untested, so `package.xml` requires 1.1.1.
+FreeCAD 26.3 and 1.1.0 on Linux and 1.1.1 on Windows are tested. `package.xml` requires 1.1.0. FreeCAD 1.0 is not supported. macOS is untested.
 
 ## Behaviour
 
@@ -275,5 +275,6 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | `<leader>e` and `<leader>t` toggle panels | `\` is the leader. `<leader>e` is the file explorer in many nvim setups, and `<leader>t` the "[T]oggle" group in kickstart.nvim. |
 | 2026-12-30 | Enter expands or collapses in the tree, `o` opens | Enter is for moving through the tree, `o` for opening. |
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
+| 2026-12-31 | Require FreeCAD 1.1.0, not 1.0 | All tests pass in 1.1.0. In 1.0.0 a third of them fail. Among other things, Tasks and Model share one tabbed panel there, and an opened spreadsheet does not get the focus. The official 1.0.2 uses Qt 5, which is untested. |
 
 Add a row when a decision changes what users see or how the code is built.
