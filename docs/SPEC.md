@@ -67,6 +67,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `o` opens, like a double-click. `cc` renames or edits the value. `Space` shows or hides, as FreeCAD does.
 - In the tree, `Enter` expands a collapsed item and collapses an expanded one. The cursor stays where it is. On an item without children it does nothing.
 - In properties, Enter still edits the value. A value with a dropdown list gets the list keys described under Tasks.
+- In the field of a property, Enter keeps the new value. Esc brings the old one back and leaves no undo step; text fields first go to normal mode. In a number field, which has no modes, one Esc is enough. An expression accepted in its own dialog stays. In the View tab, Esc still keeps the typed value.
 - `v` or `V` starts a range; `Esc`, `v` or `V` ends it. `Space` never selects.
 - `m` marks the current item, or takes the mark away. The marks are FreeCAD's selection. While there are marks, the keys that move and `/ n N` move only the cursor, which has a frame, and the status bar shows MARK.
 - With marks, `v` adds a range to them, and ending the range keeps it marked. `m` in a range marks the whole range.

@@ -25,6 +25,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- `Esc` in a number or text property brings the old value back and leaves no undo step.
 - The file search opens IGES files, and DXF files without a settings dialog.
 - Changing a property with the keyboard can be undone, and works more than once.
 - In FreeCAD 26.3, `Ctrl+q` and opening another object keep the changes of a sketch. They pressed Cancel there.

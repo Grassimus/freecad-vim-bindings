@@ -381,6 +381,7 @@ class NavFilter(QtCore.QObject):
         if not new.property("vim_nav"):
             new.setProperty("vim_nav", True)
             new.installEventFilter(self)
+        self.tree.field.attach(new)
         self.tasks.searching = None
         self.tasks.dropdown_shown(new)
         if self.explicit is not None and vimtasks.dropdown_of(new) is None:
@@ -631,6 +632,10 @@ class NavFilter(QtCore.QObject):
                 else:
                     ev.accept()
                 return True
+        if key == "<Esc>" and press:
+            number = isinstance(w, QtGui.QAbstractSpinBox)  # has no modes
+            if number or not keys.active.resolve(mode, "text", (key,))[0]:
+                self.tree.field.cancel(w)
         return self.tasks.field_key(w, key, press, ev)
 
     def place(self, w, table):

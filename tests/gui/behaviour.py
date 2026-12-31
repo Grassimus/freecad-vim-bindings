@@ -2094,6 +2094,107 @@ def pick_in_list(entries, value, title):
     equal((title, value()), (title, entries[0]))
 
 
+def property_row(objects, label):
+    """Select the objects and put the cursor of the visible property list on a row."""
+    Gui.Selection.clearSelection()
+    for obj in objects:
+        Gui.Selection.addSelection(obj)
+    for _ in range(60):  # FreeCAD fills the list a while after the selection
+        wait(50)
+        view = next(p[1] for p in vimnav._panels() if p[0] == "Properties")
+        view.expandAll()
+        index = view.model().index(0, 0)
+        while index.isValid() and index.data() != label:
+            index = view.indexBelow(index)
+        if index.isValid():
+            break
+    wait(300)
+    view.setFocus()
+    vimnav.allow_keys(view)
+    view.setCurrentIndex(index)
+    equal(view.currentIndex().data(), label)
+    return view
+
+
+def test_escape_restores_a_property():
+    doc = pad_document()
+    pad, things = doc.Pad, [doc.addObject("App::FeaturePython", n) for n in ("Thing", "Twin")]
+    thing = things[0]
+    for obj in things:
+        for kind, name, value in (
+            ("Integer", "Count", 1),
+            ("Float", "Ratio", 1.23456),
+            ("Length", "Size", 1.23456),
+            ("String", "Words", "old"),
+            ("Vector", "Spot", App.Vector(1, 2, 3)),
+        ):
+            obj.addProperty("App::Property" + kind, name, "AA")
+            setattr(obj, name, value)
+    doc.recompute()
+    doc.clearUndos()
+    normal = key("text_normal", "i", "text")
+    for objects, label, name, typed in (
+        ([thing], "Count", "Count", "7"),
+        ([thing], "Ratio", "Ratio", "7"),
+        ([thing], "Size", "Size", "7"),
+        ([thing], "Words", "Words", "xy" + normal),
+        ([thing], "x", "Spot", "7"),
+        (things, "Size", "Size", "7"),
+        ([pad], "Length", "Length", "7"),
+    ):
+        before = [getattr(o, name) for o in objects]
+        view = property_row(objects, label)
+        keys(key("property_edit"), 200)
+        keys(typed, 60)
+        at = (label, len(objects))
+        if label != "Words":  # FreeCAD 26.3 writes text only when the field closes
+            equal((at, [getattr(o, name) for o in objects] == before), (at, False))
+        equal((at, focus() == "PropertyEditor"), (at, False))  # normal mode keeps it open
+        keys("\x1b", 300)
+        after = [getattr(o, name) for o in objects]
+        equal((at, after, app.focusWidget() is view), (at, before, True))
+        equal((at, doc.UndoNames, doc.HasPendingTransaction), (at, [], False))
+        view.setCurrentIndex(view.model().index(0, 0))
+        wait(100)
+        equal((at, [getattr(o, name) for o in objects]), (at, before))
+        equal((at, "Touched" in objects[0].State), (at, False))
+    equal(round(pad.Shape.Volume), 1000)
+
+    # Enter confirms, also from normal mode
+    for typed, words in (("one\r", "one"), ("two" + normal + "\r", "two")):
+        property_row([thing], "Words")
+        keys(key("property_edit"), 200)
+        keys(typed, 200)
+        view_3d().setFocus()
+        wait(200)
+        equal((typed, thing.Words), (typed, words))
+    doc.undo()
+    equal(thing.Words, "one")
+
+    # an expression set in its dialog stays
+    property_row([thing], "Size")
+    keys(key("property_edit"), 200)
+    thing.setExpression("Size", "2 mm + 3 mm")
+    keys("\x1b", 300)
+    equal(len(thing.ExpressionEngine), 1)
+
+
+def test_escape_in_a_property_keeps_the_work_of_a_tool():
+    doc = pad_document()
+    doc.clearUndos()
+    doc.openTransaction("Tool")
+    doc.Pad.Midplane = True
+    property_row([doc.Pad], "Length")
+    keys(key("property_edit"), 200)
+    keys("7", 60)
+    equal(doc.Pad.Length.Value, 7)
+    keys("\x1b", 300)
+    equal((focus(), doc.Pad.Length.Value, doc.Pad.Midplane), ("PropertyEditor", 10, True))
+    equal(doc.HasPendingTransaction, True)
+    doc.commitTransaction()
+    equal(doc.UndoNames, ["Tool"])
+
+
 def test_dropdown_in_the_properties():
     fruits = ["Apple", "Banana", "Cherry", "Date", "Elder", "Fig", "Grape", "Jam"]
     pad = pad_document().getObject("Pad")
