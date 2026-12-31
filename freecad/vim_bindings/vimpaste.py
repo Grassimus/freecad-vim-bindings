@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: MIT
 """p in the tree: paste next to the selected object, not at the bottom of the document."""
 
+import os
+import tempfile
+
 import FreeCAD as App
 import FreeCADGui as Gui
+from PySide import QtCore, QtGui
 
+OBJECTS = "application/x-documentobject"  # what FreeCAD's copy leaves in the clipboard
 COMMAND = "VimBindings_Paste"
 BODY = "PartDesign::Body"
 CONTAINERS = ("App::DocumentObjectGroup", "App::Part", BODY)
@@ -31,6 +36,22 @@ def _roots(new):
 
 def _invalid(doc):
     return {o.Name for o in doc.Objects if not o.isValid()}
+
+
+def _insert():
+    """FreeCAD's paste, but in the open undo step. Std_Paste ends that itself, and then
+    undo would not know about the move: the next feature in a body lost its base."""
+    mime = QtGui.QApplication.clipboard().mimeData()
+    if mime.hasFormat(OBJECTS):
+        handle, path = tempfile.mkstemp(suffix=".FCStd")
+        try:
+            with os.fdopen(handle, "wb") as f:
+                f.write(bytes(mime.data(OBJECTS)))
+            Gui.activeDocument().mergeProject(path)
+        finally:
+            os.remove(path)
+    else:  # many objects: FreeCAD keeps them in a file
+        Gui.activeDocument().mergeProject(bytes(mime.data(OBJECTS + "-file")).decode())
 
 
 def _put_in_body(body, root, below, new):
@@ -73,7 +94,7 @@ def _put_in_group(group, root, below):
 
 
 class _Paste:
-    """FreeCAD's own paste, and the move. A command, because FreeCAD makes one undo step of it."""
+    """FreeCAD's paste and the move, in one undo step."""
 
     def __init__(self):
         self.running, self.roots, self.failed = False, [], False
@@ -88,24 +109,23 @@ class _Paste:
         return Gui.isCommandActive("Std_Paste")
 
     def Activated(self):
-        from PySide import QtCore
-
         if not self.running:  # from the command search
             QtCore.QTimer.singleShot(0, paste)
             return
         doc = App.ActiveDocument
         selection = Gui.Selection.getSelection()
         before, invalid = {o.Name for o in doc.Objects}, _invalid(doc)
-        Gui.runCommand("Std_Paste")
-        new = [o for o in doc.Objects if o.Name not in before]
-        self.roots = _roots(new)
-        if not selection or selection[-1].Document != doc:
-            return
+        doc.openTransaction("Paste")
         try:
-            self.move(doc, new, _places(selection[-1]), invalid)
+            _insert()
+            new = [o for o in doc.Objects if o.Name not in before]
+            self.roots = _roots(new)
+            if selection and selection[-1].Document == doc:
+                self.move(doc, new, _places(selection[-1]), invalid)
         except Exception as error:
             App.Console.PrintLog("Vim bindings: paste: %s\n" % error)
             self.failed = True
+        doc.commitTransaction()
 
     def move(self, doc, new, places, invalid):
         bodies = False
@@ -131,7 +151,8 @@ _command = _Paste()
 def paste():
     """Paste and select the new objects. False if there are none to select."""
     doc = App.ActiveDocument
-    if doc is None or not doc.UndoMode:
+    formats = QtGui.QApplication.clipboard().mimeData().formats()
+    if doc is None or not doc.UndoMode or not {OBJECTS, OBJECTS + "-file"} & set(formats):
         Gui.runCommand("Std_Paste")
         return False
     if COMMAND not in Gui.listCommands():

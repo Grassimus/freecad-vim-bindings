@@ -202,7 +202,10 @@ class TreeKeys(QtCore.QObject):
     def run(self, view, k):
         if k != "p":
             Gui.runCommand(COMMANDS[k])
-        elif vimpaste.paste():
+            return
+        if not Gui.Selection.getSelection():  # FreeCAD 26.3 after a cut
+            self.goto(view, self.current(view))
+        if vimpaste.paste():
             # the tree shows a new selection a moment later
             QtCore.QTimer.singleShot(200, lambda: self.to_selection(view))
 
