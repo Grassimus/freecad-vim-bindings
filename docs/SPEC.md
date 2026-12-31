@@ -10,7 +10,9 @@ The defaults are vim's own keys: Esc leaves insert mode, `\` is the leader, and 
 
 ## Support
 
-FreeCAD 26.3 and 1.1.0 on Linux and 1.1.1 on Windows are tested. `package.xml` requires 1.1.0. FreeCAD 1.0 is not supported. macOS is untested.
+FreeCAD 26.3 on Linux and macOS, 1.1.0 on Linux and 1.1.1 on Windows are tested. `package.xml` requires 1.1.0. FreeCAD 1.0 is not supported.
+
+On macOS, `Ctrl` in this document, in the help and in `<C-...>` is the Control key. Command belongs to FreeCAD: its `Ctrl+S` is Command+S there, and no mapping can use it.
 
 ## Behaviour
 
@@ -20,7 +22,7 @@ FreeCAD 26.3 and 1.1.0 on Linux and 1.1.1 on Windows are tested. `package.xml` r
 
 - FreeCAD's shortcuts behave as they do without the addon. This includes `Space`, which shows and hides objects.
 - The leader, Ctrl+w, Ctrl+hjkl, `:`, `ZZ` and `ZQ` work only where no FreeCAD shortcut uses them.
-- `Ctrl+q` leaves what is being edited and keeps the document open. A sketch keeps its changes; any other tool is cancelled. It works from every panel and from the tool's own fields. With nothing open it does nothing. It is a default only on Windows, because `Ctrl+Q` usually quits the program elsewhere; `fc.leave_editing` maps it.
+- `Ctrl+q` leaves what is being edited and keeps the document open. A sketch keeps its changes; any other tool is cancelled. It works from every panel and from the tool's own fields. With nothing open it does nothing. It is a default only on Windows and macOS, because `Ctrl+Q` usually quits the program on Linux; `fc.leave_editing` maps it.
 - If the config file makes `Space` the leader, it is taken from FreeCAD in every workbench, also while a sketch or tool is open.
 
 ### Moving between panels

@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: MIT
 import pytest
-from vim_bindings.keymap import LEADER, OTHER, Keymap, KeymapError, Mapping, Sequence, parse, show
+from vim_bindings.keymap import (
+    LEADER,
+    OTHER,
+    Keymap,
+    KeymapError,
+    Mapping,
+    Sequence,
+    parse,
+    pressed,
+    show,
+)
 from vim_bindings.keys import ACTIONS, DEFAULTS, GROUPS, OTHER_MODES, TOOLS, default_keymap
 
 
@@ -35,6 +45,28 @@ def test_parse(lhs, expected):
 def test_parse_rejects(lhs):
     with pytest.raises(KeymapError):
         parse(lhs)
+
+
+@pytest.mark.parametrize("mac", [False, True])
+def test_control_is_the_same_key_on_every_system(mac):
+    control, command = ("meta", "ctrl") if mac else ("ctrl", "meta")
+
+    def key(name, text, *held, **more):
+        code = ord(text.upper()) if name is None else 0
+        return pressed(name, code, text, **dict.fromkeys(held, True), **more, mac=mac)
+
+    assert key(None, "w", control) == "<C-w>"
+    assert key(None, "s", control, shift=True) == "<C-S-s>"
+    assert key("<Left>", "", control) == "<C-Left>"
+    assert key("<Left>", "", command) == ""
+    assert key("<Tab>", "", "alt") == ""
+    assert key(None, "[", "alt") == "["  # Option and AltGr type characters
+    assert (key(None, "j"), key(None, " ", shift=True)) == ("j", "<S-Space>")
+
+
+def test_command_on_macos_is_left_to_freecad():
+    assert pressed(None, ord("D"), "d", ctrl=True, mac=True) == ""
+    assert pressed(None, ord("D"), "d", ctrl=True, meta=True, mac=True) == ""
 
 
 def test_show():

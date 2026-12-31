@@ -8,7 +8,7 @@ read it, too.
 import os
 from collections import namedtuple
 
-from .keymap import OTHER, Action, Keymap, Mapping, parse
+from .keymap import MAC, OTHER, Action, Keymap, Mapping, parse
 
 LISTS = ("tree", "properties")
 SLOTS = "1234567890"
@@ -855,7 +855,7 @@ DEFAULTS = [
     ("cmdline_delete_word", "i", "<C-w>"),
     ("cmdline_clear", "i", "<C-u>"),
 ]
-if os.name == "nt":  # elsewhere, Ctrl+Q usually quits the program
+if os.name == "nt" or MAC:  # on Linux, Ctrl+Q usually quits the program
     DEFAULTS += [
         ("leave_editing", "nv", "<C-q>"),
         ("leave_editing", "niv", "<C-q>", ("text",)),
