@@ -139,6 +139,9 @@ class TreeKeys(QtCore.QObject):
                 last = view.model().index(view.model().rowCount(last) - 1, 0, last)
             self.goto(view, last)
         elif k in "jk" or k in ("ctrl-d", "ctrl-u"):
+            if not index.isValid():  # FreeCAD has just rebuilt the list
+                self.goto(view, view.model().index(0, 0))
+                return
             steps = 1
             if k.startswith("ctrl"):
                 height = max(1, view.visualRect(index).height())
