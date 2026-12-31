@@ -2769,6 +2769,23 @@ def test_config_escape_cancels_a_tool_from_its_field():
         equal((typed, focus(), round(pad.Shape.Volume)), (typed, "TreeWidget", 1000))
 
 
+def test_config_escape_keeps_the_row_of_a_search():
+    use_config("vim.keymap.set('i', 'jj', fc.text_normal)")
+    document("A", "Ajar", "Ajax")
+    view_3d().setFocus()
+    vimpick.pick_object()
+    wait(200)
+    picker = dialog()
+    for query in ("", "Aja"):
+        keys(query, 60)
+        picker.results.setCurrentRow(1)
+        keys("jj", 60)
+        state = picker.normal, picker.prompt.text(), picker.results.currentRow()
+        equal(state, (True, query, 1))
+        keys("i", 60)
+    picker.close()
+
+
 def test_config_escape_keys():
     use_config("""
 vim.keymap.set("i", "jk", "<Esc>")

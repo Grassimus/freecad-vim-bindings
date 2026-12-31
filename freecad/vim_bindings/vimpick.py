@@ -163,6 +163,7 @@ class Picker(QtGui.QDialog):
         self.came_from = QtGui.QApplication.focusWidget()
         self.rows, self.shown_rows, self.normal = [], [], False
         self.typed, self.sequence = vimline.InsertKeys(), Sequence(keys.active)
+        self.before = ("", 0)  # the query and row before the keys in typed
         self.results = QtGui.QListWidget()
         self.results.setFocusPolicy(Qt.NoFocus)
         self.results.setUniformItemSizes(True)
@@ -301,8 +302,14 @@ class Picker(QtGui.QDialog):
                 self.run(mapping)
             vimui.after_timeout(self.sequence, self.run)
             return mappings is not None or bool(ev.text())
+        letters, here = self.typed.typed, (self.prompt.text(), self.results.currentRow())
         mapping = self.typed.feed(self.prompt, key, "picker", ev.isAutoRepeat())
+        if len(self.typed.typed) == 1:
+            self.before = here
         if mapping is not None:
+            if letters and self.prompt.text() == self.before[0]:
+                # the first letter of e.g. jj was in the query and moved to the top row
+                self.results.setCurrentRow(self.before[1])
             self.run(mapping)
         elif key == "<BS>" and not self.prompt.text():
             self.backspace_on_empty()

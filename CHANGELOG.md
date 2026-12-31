@@ -31,6 +31,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 
 ### Fixed
 - No more errors in the report view when `Enter` in a list closes that list, e.g. when choosing the plane of a new sketch.
+- `jj` or similar keys for normal mode keep the chosen row in a search.
 - With another key than `Esc` for normal mode, `Esc` in a field of a tool cancels the tool without keeping the typed value.
 - No more status bar warning in the report view at every start.
 - The box with the next keys is only as tall as its entries.
