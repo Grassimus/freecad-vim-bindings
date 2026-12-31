@@ -79,9 +79,13 @@ def start(script, addon=True):
                 raise SystemExit("Install xvfb-run (Arch: xorg-server-xvfb), or use --show")
             env["QT_QPA_PLATFORM"] = "xcb"
             env.pop("WAYLAND_DISPLAY", None)
-            command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", *command]
+            if shutil.which("openbox"):  # activates the main window again after a dialog
+                command = ["sh", "-c", 'openbox & exec "$@"', "sh", *command]
+            # two that start at once must not pick the same display
+            number = str(100 + os.getpid() % 1000 * 2 + addon)
+            command = ["xvfb-run", "-a", "-n", number, "-s", "-screen 0 1600x1000x24", *command]
         try:
-            done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300)
+            done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=900)
             output = done.stdout + done.stderr
         except subprocess.TimeoutExpired as error:
             output = f"timed out: {error}"
