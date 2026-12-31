@@ -6,7 +6,6 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 
 ### 9. Release
 - [ ] CI is green on `main`, and the CHANGELOG has a date.
-- [ ] The addon installs in a clean profile through a custom repository in the Addon Manager.
 - [ ] Tag `v0.1.0`.
 
 ## Later
@@ -14,4 +13,4 @@ Each item becomes one GitHub issue and one pull request. Remove it here when it 
 - `p` at the top level of a document still pastes at the bottom, because FreeCAD does not let Python change that order.
 - `Esc` in a property of the View tab keeps the typed value.
 - Test macOS. There, Qt swaps Ctrl and Cmd.
-- Apply to FreeCAD's Addon Index.
+- Apply to FreeCAD's Addon Index, from 2027-01-29 on: the repository must be 30 days old. It also asks for feedback from users.

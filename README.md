@@ -40,6 +40,8 @@ Needs FreeCAD 1.1.0 or newer. Tested with 26.3 and 1.1.0 on Linux and 1.1.1 on W
 2. Add `https://github.com/Grassimus/freecad-vim-bindings` with branch `main` as a custom repository.
 3. Open **Tools → Addon Manager**, install `freecad-vim-bindings` and restart FreeCAD.
 
+Updates need Git. Without it, uninstall the addon and install it again.
+
 ## Settings
 
 - `:set noring` hides the ring around the focused panel.
