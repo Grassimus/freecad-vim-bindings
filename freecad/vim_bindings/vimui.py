@@ -213,6 +213,23 @@ def set_option(name, value):
     from_config.pop(name, None)
 
 
+_window = (None, None)  # style sheet and palette, colour
+
+
+def window_colour():
+    """The theme's background. After a change of theme, FreeCAD 26.3 paints its windows
+    in the new colour, but their palettes can keep the old one. A new window knows it."""
+    global _window
+    app = QtGui.QApplication.instance()
+    theme = app.styleSheet(), app.palette().cacheKey()
+    if _window[0] != theme:
+        new = QtGui.QMainWindow()
+        new.ensurePolished()
+        _window = theme, new.palette().window().color()
+        new.deleteLater()
+    return _window[1]
+
+
 def accent():
     """:set accent=..., else the theme's accent, else the highlight colour.
 
@@ -229,7 +246,7 @@ def accent():
         colour = QtGui.QColor(value >> 24 & 255, value >> 16 & 255, value >> 8 & 255)
     else:
         colour = QtGui.QApplication.palette().highlight().color()
-    back = Gui.getMainWindow().palette().window().color()
+    back = window_colour()
     if table.contrast(colour.getRgbF()[:3], back.getRgbF()[:3]) >= 4.5:
         return colour
     return QtGui.QColor.fromRgbF(*table.readable(colour.getRgbF()[:3], back.getRgbF()[:3]))
