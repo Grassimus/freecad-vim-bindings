@@ -211,7 +211,11 @@ def set_option(name, value):
 
 
 def accent():
-    """:set accent=..., else the theme's accent, else the highlight colour."""
+    """:set accent=..., else the theme's accent, else the highlight colour.
+
+    The last two are made lighter or darker where they are hard to see: a theme may
+    have an accent for fills only, or none and leave the one of the theme before it.
+    """
     own = QtGui.QColor(option("accent"))
     if own.isValid():
         return own
@@ -219,8 +223,13 @@ def accent():
         "ThemeAccentColor1", 0
     )
     if value:
-        return QtGui.QColor(value >> 24 & 255, value >> 16 & 255, value >> 8 & 255)
-    return QtGui.QApplication.palette().highlight().color()
+        colour = QtGui.QColor(value >> 24 & 255, value >> 16 & 255, value >> 8 & 255)
+    else:
+        colour = QtGui.QApplication.palette().highlight().color()
+    back = Gui.getMainWindow().palette().window().color()
+    if table.contrast(colour.getRgbF()[:3], back.getRgbF()[:3]) >= 4.5:
+        return colour
+    return QtGui.QColor.fromRgbF(*table.readable(colour.getRgbF()[:3], back.getRgbF()[:3]))
 
 
 def text_on(back):
@@ -246,11 +255,12 @@ def item_back(view, option, base):
     return image.pixelColor(20, 10).getRgbF()[:3]
 
 
-def match_colour(back, selected):
+def match_colour(back):
     """The colour of the letters that a search matched, on (r, g, b)."""
     match = table.complement(accent().getRgbF()[:3])
-    # more contrast on the selected row would leave nearly white, like the name
-    return QtGui.QColor.fromRgbF(*table.readable(match, back, 3 if selected else 4.5))
+    # on a medium colour, such as a selected row, more would leave nearly white, like the name
+    most = max(table.contrast(c, back) for c in ((0, 0, 0), (1, 1, 1)))
+    return QtGui.QColor.fromRgbF(*table.readable(match, back, 4.5 if most >= 7 else 3))
 
 
 def write(painter, area, text, places, colour, match, font, elide):
@@ -292,7 +302,7 @@ class _Paint(QtGui.QWidget):
         color = accent()
         if self.fill:
             soft = QtGui.QColor(color)
-            soft.setAlpha(30)  # more would hide the text below
+            soft.setAlpha(12)  # more would hide the text below
             painter.fillRect(self.rect(), soft)
             painter.setPen(QtGui.QPen(color, 2))
             painter.drawRect(self.rect().adjusted(1, 1, -1, -1))

@@ -419,7 +419,7 @@ class Matches(QtGui.QWidget):
             option.decorationSize = QtCore.QSize(wide.width() * high // wide.height(), high)
         if selected not in self.colours:
             back = vimui.item_back(view, option, self.back)
-            self.colours[selected] = vimui.match_colour(back, selected)
+            self.colours[selected] = vimui.match_colour(back)
         area = style.subElementRect(QtGui.QStyle.SE_ItemViewItemText, option, view)
         margin = style.pixelMetric(QtGui.QStyle.PM_FocusFrameHMargin, None, view) + 1
         area.adjust(margin, 0, -margin, 0)

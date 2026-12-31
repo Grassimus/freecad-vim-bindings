@@ -79,7 +79,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - `hjkl gg G` move a visible cursor between controls. Enter presses, toggles or edits.
 - In a field opened that way, Enter keeps the value and Esc restores it.
 - In a number field that a tool focused itself, Esc leaves the field and keeps the value; Esc again closes the tool. Enter still means OK.
-- In an open dropdown list, also in dialogs: `j k gg G Ctrl+d Ctrl+u` move, Enter chooses, Esc closes the list and keeps the old value. `/` and then typing jumps to an entry; there, too, Enter chooses and Esc keeps the old value. Other letters search at once, as in Qt.
+- In an open dropdown list, also in dialogs: `j k gg G Ctrl+d Ctrl+u` move, Enter chooses, Esc closes the list and keeps the old value. `/` and then typing jumps to an entry; there, too, Enter chooses and Esc keeps the old value. A frame in the accent colour marks the current entry. Other letters search at once, as in Qt.
 
 ### Spreadsheets
 
@@ -238,7 +238,7 @@ So a config file can override a Sketcher key, but only if the user maps it for `
 
 ### Settings
 
-`:set ring`, `:set noring` and `:set accent=#cba6f7`. Without an accent, the theme's colour is used. Settings and macro slots survive updates.
+`:set ring`, `:set noring` and `:set accent=#cba6f7`. Without an accent, the theme's colour is used, made lighter or darker where it would be hard to see on the theme's background. Settings and macro slots survive updates.
 
 `:set timeoutlen=300` sets the milliseconds for `jj` and similar keys, and `:set startmode=normal` lets text fields open in normal mode. `:set noautocancel` keeps an open tool when a search would open another object.
 

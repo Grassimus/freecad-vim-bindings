@@ -106,8 +106,8 @@ class _Columns(QtGui.QStyledItemDelegate):
             text = next(c for c in usual if table.contrast(c, back) >= 4)
             dim = tuple(0.65 * t + 0.35 * b for t, b in zip(text, back))
             self.colours[key] = [
-                *(QtGui.QColor.fromRgbF(*c) for c in (text, table.readable(dim, back, 4))),
-                vimui.match_colour(back, selected),
+                *(QtGui.QColor.fromRgbF(*c) for c in (text, table.readable(dim, back))),
+                vimui.match_colour(back),
             ]
         return self.colours[key]
 

@@ -1452,6 +1452,50 @@ def test_markers_are_readable_in_light_and_dark_themes():
         wait(100)
 
 
+def test_theme_accent_is_readable():
+    """A theme may have a pale accent, or leave the one of the theme before it."""
+    old, theme = app.styleSheet(), App.ParamGet("User parameter:BaseApp/Preferences/Themes")
+    accent, own = theme.GetUnsigned("ThemeAccentColor1", 0), vimui.option("accent")
+    vimui.set_option("accent", "")
+    theme.SetUnsigned("ThemeAccentColor1", 0x4AA5FFFF)  # FreeCAD's own
+    document("Lid")
+    try:
+        for back, text, chosen in (
+            ("#1e1e2e", "#cdd6f4", "#1e1e2e"),  # Catppuccin Mocha
+            ("#eff1f5", "#4c4f69", "#eff1f5"),  # Catppuccin Latte
+            ("#f0f0f0", "#000000", "#8cc3f9"),  # FreeCAD Light
+        ):
+            app.setStyleSheet(
+                "QWidget {background-color: %s; color: %s}"
+                " QListView::item:selected {background-color: %s; color: %s}"
+                % (back, text, chosen, text)
+            )
+            wait(100)
+            tree_at("Lid")
+            wait(200)
+            tree = app.focusWidget()
+            corner = tree.mapTo(main, QtCore.QPoint(tree.width() // 2, tree.height() - 1))
+            ring = main.grab().toImage().pixelColor(corner)
+            equal(ring.name(), vimui.accent().name())
+            ratio = table.contrast(ring.getRgbF()[:3], QtGui.QColor(back).getRgbF()[:3])
+            equal((back, ratio, ratio >= 4.49), (back, ratio, True))
+            vimpick.pick_object()
+            wait(200)
+            picker = dialog()
+            picker.prompt.setText("li")
+            wait(100)
+            behind = QtGui.QColor(chosen).getRgbF()[:3]
+            (colours,) = picker.table.colours.values()
+            ratios = [table.contrast(c.getRgbF()[:3], behind) for c in colours]
+            picker.close()
+            equal((chosen, ratios, min(ratios) >= 4.49), (chosen, ratios, True))
+    finally:
+        app.setStyleSheet(old)
+        theme.SetUnsigned("ThemeAccentColor1", accent)
+        vimui.set_option("accent", own)
+        wait(100)
+
+
 def test_picker_keys():
     document("A", "B", "C")
     view_3d().setFocus()
@@ -1912,6 +1956,11 @@ def pick_in_list(entries, value, title):
         ("list_down", 1),
     ):
         at(key(action))
+        shown, row_at = open_list().viewport(), open_list().visualRect(open_list().currentIndex())
+        middle = shown.mapTo(shown.window(), QtCore.QPoint(row_at.center().x(), row_at.top()))
+        # themes hardly mark the row
+        found = shown.window().grab().toImage().pixelColor(middle)
+        equal((title, action, found.name()), (title, action, vimui.accent().name()))
     equal((title, value()), (title, entries[0]))
 
 
