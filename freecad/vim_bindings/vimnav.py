@@ -42,7 +42,13 @@ def leave_editing():
     elif not Gui.Control.activeDialog():  # e.g. an assembly
         Gui.activeDocument().resetEdit()
     else:
-        button = vimtasks.reject_button()
+        button = None
+        editing = getattr(Gui.activeDocument().getInEdit(), "Object", None)
+        if editing is not None and editing.TypeId.startswith("Sketcher"):
+            # newer versions of FreeCAD have OK and Cancel, which drops the changes
+            button = vimtasks.closing_button(QtGui.QDialogButtonBox.AcceptRole)
+        if button is None:
+            button = vimtasks.closing_button()
         if button is None:
             vimui.message("This tool cannot be cancelled: finish it first")
         else:
@@ -71,7 +77,8 @@ def make_room(obj):
     if tool_open():
         return False
     if not keeps:
-        vimui.message("%s was cancelled" % name, 5000)
+        # later, because opening the next object clears the status bar
+        QtCore.QTimer.singleShot(500, lambda: vimui.message("%s was cancelled" % name, 5000))
     return True
 
 
@@ -421,7 +428,13 @@ class NavFilter(QtCore.QObject):
         self.explicit = container if name != "View" else None
         target.setFocus(Qt.ShortcutFocusReason)
         if vimtree.is_list(target) and not target.currentIndex().isValid():
-            target.setCurrentIndex(target.model().index(0, 0))
+            chosen = target.selectionModel().selectedRows()
+            if chosen:  # in the 3D view: keep it
+                target.selectionModel().setCurrentIndex(
+                    chosen[0], QtCore.QItemSelectionModel.NoUpdate
+                )
+            else:
+                target.setCurrentIndex(target.model().index(0, 0))
             self.allow_keys(container if name != "View" else None)
         if self.in_tasks(target):
             self.tasks.enter(container)
@@ -638,7 +651,8 @@ class NavFilter(QtCore.QObject):
             return True
         if isinstance(w, QtGui.QGraphicsView):
             return False  # 3D view: FreeCAD's shortcuts come first
-        return any(m.panels is None and not (m.user and is_editing()) for m in found)
+        letter = len(key) == 1 and is_editing()  # belongs to the sketch or tool
+        return any(m.panels is None and not (m.user and letter) for m in found)
 
     def run(self, mapping):
         """Do what a mapping says, in the panel that has the focus."""
