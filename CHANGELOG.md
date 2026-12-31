@@ -15,6 +15,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Search results are a table: name first, details in aligned, dimmer columns. The matching letters have the complementary colour of the accent colour.
 - Find a formula by fuzzy search: `<leader>se` in the open sketch, `<leader>sE` in the whole document.
 - `<leader>e` goes to the selection in the tree, or hides the Model panel. `<leader>tt`, `tc`, `tr` and `ts` show or hide Tasks, Python console, Report view and Selection view.
+- `<leader>n` and `<leader>N` go to the next and previous open document. The tree and the other panels keep the focus.
 - `p` in the tree pastes next to the selected object, in the same folder, part or body.
 - `Enter` in the tree expands and collapses; `o` opens.
 - Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.

@@ -132,6 +132,8 @@ RUN = {  # what the actions without a code do
     "toggle_visibility": lambda: _filter.toggle_visibility(),
     "help": vimui.show_help,
     "documents": vimpick.pick_document,
+    "next_document": lambda: _filter.step_document(1),
+    "previous_document": lambda: _filter.step_document(-1),
     "objects": vimpick.pick_object,
     "errors": vimpick.pick_error,
     "find_files": vimpick.pick_file,
@@ -497,6 +499,34 @@ class NavFilter(QtCore.QObject):
         view = next((target for name, _, target in _panels() if name == "View"), mdi)
         view.setFocus(Qt.OtherFocusReason)
         self.chosen(view)
+
+    def step_document(self, direction):
+        """To the next or previous document. A panel keeps the focus."""
+        name, w = vimcmd.neighbour(direction), QtGui.QApplication.focusWidget()
+        if name is None:
+            vimui.message("No open documents")
+            return
+        main = Gui.getMainWindow()
+        if w is None or w is main or main.centralWidget().isAncestorOf(w):
+            vimpick.go_to_document(name)
+            return
+        if App.ActiveDocument is not None and App.ActiveDocument.Name == name:
+            return  # the only one
+        chain, _, explicit = self.place_of(w)
+        tree, acted = vimtree.is_tree(w), self.acted
+        if tree:
+            self.tree.stop()
+        App.setActiveDocument(name)
+        if tree:  # or the next key would go back to the old document
+            vimpick.select_document(w, name)
+
+        def settle():
+            if self.acted is acted:
+                self.go_back((chain, name, explicit))
+
+        settle()
+        for delay in (50, 150):  # the new view may take the focus later
+            QtCore.QTimer.singleShot(delay, settle)
 
     def in_tasks(self, w):
         return vimtasks.panel_of(w) is not None

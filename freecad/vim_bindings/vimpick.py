@@ -375,28 +375,34 @@ def focus_view(name):
             _chosen(canvas)
 
 
-def reveal_document(name):
-    """Make a document active and show it in the tree."""
+def select_document(view, name):
+    """Put the cursor of the tree on a document."""
     from .vimtree import OBJECT_ITEM
 
+    label = App.getDocument(name).Label
+    same = [n for n, d in App.listDocuments().items() if d.Label == label]
+    found = [
+        item
+        for item in view.findItems(label, Qt.MatchExactly | Qt.MatchRecursive)
+        if item.type() != OBJECT_ITEM
+    ]
+    if found:  # the items are in the order in which the documents were opened
+        view.setCurrentItem(found[min(same.index(name), len(found) - 1)])
+        view.scrollToItem(view.currentItem())
+
+
+def reveal_document(name):
+    """Make a document active and show it in the tree."""
     if name not in App.listDocuments():
         return
     App.setActiveDocument(name)
 
     def reveal():
-        view, label = tree_view(), App.getDocument(name).Label
+        view = tree_view()
         if view is None:
             vimui.message("The model tree is hidden")
             return
-        same = [n for n, d in App.listDocuments().items() if d.Label == label]
-        found = [
-            item
-            for item in view.findItems(label, Qt.MatchExactly | Qt.MatchRecursive)
-            if item.type() != OBJECT_ITEM
-        ]
-        if found:  # the items are in the order in which the documents were opened
-            view.setCurrentItem(found[min(same.index(name), len(found) - 1)])
-            view.scrollToItem(view.currentItem())
+        select_document(view, name)
         view.setFocus(Qt.OtherFocusReason)
         _chosen(view)
 

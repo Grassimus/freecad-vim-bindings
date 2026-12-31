@@ -19,6 +19,7 @@ Move between panels, rename objects, edit spreadsheets, find files and run `:` c
 | `m` | in the tree: mark single items, to cut or copy them together |
 | `Ctrl+q` | leave a sketch, or cancel a tool (Windows only; elsewhere, map `fc.leave_editing`) |
 | `\\` | switch document |
+| `\n`, `\N` | next, previous document |
 | `\sf` | find and open a file |
 | `\/` | find an object: `Enter` opens it, `Shift+Enter` shows it in the tree |
 | `\se`, `\sE` | find a constraint in this sketch, a formula in the document |

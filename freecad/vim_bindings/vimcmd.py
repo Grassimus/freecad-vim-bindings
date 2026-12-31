@@ -279,12 +279,22 @@ def buffer(arg, _bang):
         vimpick.pick_document()
 
 
+def neighbour(direction):
+    """Name of the next (1) or previous (-1) open document; None without any."""
+    docs = [d.Name for d in vimpick.documents()]
+    if not docs:
+        return None
+    name = App.ActiveDocument and App.ActiveDocument.Name
+    if name not in docs:
+        return docs[0 if direction > 0 else -1]
+    return docs[(docs.index(name) + direction) % len(docs)]
+
+
 def step(direction):
     def run(_arg, _bang):
-        docs = [d.Name for d in vimpick.documents()]
-        if docs:
-            at = docs.index(active().Name) if active().Name in docs else 0
-            vimpick.go_to_document(docs[(at + direction) % len(docs)])
+        name = neighbour(direction)
+        if name:
+            vimpick.go_to_document(name)
 
     return run
 
