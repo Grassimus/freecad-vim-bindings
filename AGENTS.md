@@ -62,6 +62,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 - In the property editor, emit `activated` instead of calling `view.edit()`, or the change cannot be undone and nothing can be edited afterwards.
 - Qt puts its own event filter before ours each time a property field writes its value. `PropertyField` puts ours first again.
 - FreeCAD deletes widgets at any time. Catch `RuntimeError` when using a stored widget.
+- In task panels made in Python (Draft, Assembly), PySide takes deleted widgets for living ones: no `RuntimeError`, but a crash later. Search such a panel with `vimui.inside`, never with `findChildren`.
 - FreeCAD keeps raising its overlay panels, and themes override stylesheets. Paint markers yourself, as `_Paint` does, and check real pixels in the test.
 - A rename starts with the whole name selected, so with `jj` mapped, the first `j` overwrites it. `InsertKeys.take_back` restores it.
 - Import Qt from `PySide`, FreeCAD's shim. Only tests may import `PySide6`.
