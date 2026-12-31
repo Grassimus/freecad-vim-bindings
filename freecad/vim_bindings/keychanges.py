@@ -19,6 +19,7 @@ from . import keys
 from .config import Command, _KeymapApi
 from .keymap import (
     LEADER,
+    MAC,
     MODES,
     OTHER,
     OWN_KEYS,
@@ -395,19 +396,22 @@ def conflicts(keymap, change, shortcuts=()):
     return warnings
 
 
-def shortcut_keys(text):
-    """FreeCAD's "V, Shift+F" as keymap.py names keys; () if it cannot."""
-    result = []
+def shortcut_keys(text, mac=MAC):
+    """FreeCAD's "V, Shift+F" as keymap.py names keys; () if it cannot.
+
+    On macOS, Qt's "Ctrl" is the Command key, which no mapping has.
+    """
+    result, ctrl = [], "Meta" if mac else "Ctrl"
     for part in text.split(", "):
         plus = part.endswith("+")
         *modifiers, name = (part[:-1] if plus else part).split("+")
         modifiers, name = [m for m in modifiers if m], "+" if plus else name
-        if not name or set(modifiers) - {"Ctrl", "Shift"}:
+        if not name or set(modifiers) - {ctrl, "Shift"}:
             return ()
         try:
             name = {"PgUp": "PageUp", "PgDown": "PageDown"}.get(name, name)
             key = name.lower() if len(name) == 1 else parse("<%s>" % name)[0]
         except KeymapError:
             return ()
-        result.append(with_modifiers(key, "Ctrl" in modifiers, "Shift" in modifiers))
+        result.append(with_modifiers(key, ctrl in modifiers, "Shift" in modifiers))
     return tuple(result)

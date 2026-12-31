@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Run the GUI tests in the real FreeCAD, with a throwaway user profile.
 
-On Windows the tests open a real FreeCAD window. Leave mouse and keyboard alone.
+On Windows and macOS the tests open a real FreeCAD window. Leave mouse and keyboard alone.
 
 run.py             behaviour tests, then the shortcut comparison
 run.py -k tree     only the behaviour tests whose name contains "tree"
@@ -30,7 +30,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from freecad_env import GUI, WINDOWS, make_link, mod_folder, program, remove_link  # noqa: E402
+from freecad_env import (  # noqa: E402
+    GUI,
+    MAC,
+    WINDOWS,
+    make_link,
+    mod_folder,
+    program,
+    remove_link,
+)
 
 # Shortcuts the addon is allowed to take over in the 3D view, on purpose: none,
 # but Space where a config file makes it the leader.
@@ -44,7 +52,7 @@ parser.add_argument("--no-defaults", action="store_true")
 parser.add_argument("--shortcuts", action="store_true")
 parser.add_argument("--show", action="store_true")
 args = parser.parse_args()
-args.show = args.show or WINDOWS
+args.show = args.show or WINDOWS or MAC
 
 
 def start(script, addon=True):

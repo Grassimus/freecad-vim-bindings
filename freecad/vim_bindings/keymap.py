@@ -6,7 +6,9 @@ notation ("<CR>", "<Esc>", "<C-d>", "<F7>"). A mapping has a tuple of them.
 """
 
 import re
+import sys
 
+MAC = sys.platform == "darwin"
 LEADER = "<leader>"
 MODES = ("n", "i", "v")
 PANELS = {  # name -> heading in the help
@@ -61,6 +63,28 @@ def with_modifiers(key, ctrl=False, shift=False):
     if len(base) == 1:
         base = base.lower()
     return "<%s%s%s>" % ("C-" if ctrl else "", "S-" if shift else "", base)
+
+
+def pressed(name, code, text, ctrl=False, shift=False, alt=False, meta=False, mac=MAC):
+    """The key of an event, or "" if it is none of ours (e.g. Shift alone).
+
+    name: notation of a key without a character, or None. code and text: Qt's.
+    On macOS, Qt calls the Command key Ctrl and the Control key Meta. <C-...> is
+    the Control key everywhere; Command belongs to FreeCAD.
+    """
+    if mac:
+        ctrl, meta = meta, ctrl
+        if meta:
+            return ""  # with a letter as its text
+    if name:
+        if alt or meta:
+            return ""
+        return with_modifiers(name, ctrl, shift and name not in ("<CR>", "<Esc>", "<S-Tab>"))
+    if ctrl and not (alt or meta):
+        return with_modifiers(chr(code), True, shift) if 32 <= code < 127 else ""
+    if not text or not text.isprintable():  # AltGr characters are printable
+        return ""
+    return "<S-Space>" if text == " " and shift else text
 
 
 def _special(name):

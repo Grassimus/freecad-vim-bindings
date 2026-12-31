@@ -8,7 +8,7 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
 from . import keys, table
-from .keymap import with_modifiers
+from .keymap import pressed
 
 Qt = QtCore.Qt
 STYLES = {
@@ -40,18 +40,9 @@ SPECIAL.update({getattr(Qt, "Key_F%d" % n): "<F%d>" % n for n in range(1, 36)})
 
 def key_name(ev):
     """The pressed key as keymap.py names it, or "" (e.g. for Shift alone)."""
-    mods = ev.modifiers() & ~Qt.KeypadModifier
-    ctrl, shift = bool(mods & Qt.ControlModifier), bool(mods & Qt.ShiftModifier)
-    name, text = SPECIAL.get(ev.key()), ev.text()
-    if name:
-        if mods & (Qt.AltModifier | Qt.MetaModifier):
-            return ""
-        return with_modifiers(name, ctrl, shift and name not in ("<CR>", "<Esc>", "<S-Tab>"))
-    if ctrl and not mods & (Qt.AltModifier | Qt.MetaModifier):
-        return with_modifiers(chr(ev.key()), True, shift) if 32 <= ev.key() < 127 else ""
-    if not text or not text.isprintable():  # AltGr characters are printable
-        return ""
-    return "<S-Space>" if text == " " and shift else text
+    mods = ev.modifiers()
+    held = Qt.ControlModifier, Qt.ShiftModifier, Qt.AltModifier, Qt.MetaModifier
+    return pressed(SPECIAL.get(ev.key()), ev.key(), ev.text(), *(bool(mods & m) for m in held))
 
 
 def after_timeout(sequence, run):

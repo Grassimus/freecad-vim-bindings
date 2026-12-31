@@ -8,7 +8,7 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
 from . import keychanges, keys, vimconfig, vimui
-from .keymap import PANELS, KeymapError, show
+from .keymap import MAC, PANELS, KeymapError, show
 
 Qt = QtCore.Qt
 GROUP = "Vim Bindings"
@@ -63,8 +63,8 @@ class KeyField(QtGui.QLabel):
     def event(self, ev):
         if ev.type() not in (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress):
             return super().event(ev)
-        if ev.modifiers() & ~Qt.ShiftModifier == Qt.AltModifier:
-            return super().event(ev)  # Alt presses the buttons; no mapping can have it
+        if not MAC and ev.modifiers() & ~Qt.ShiftModifier == Qt.AltModifier:
+            return super().event(ev)  # Alt presses the buttons, but types [ or @ on macOS
         if ev.type() == QtCore.QEvent.KeyPress and not ev.isAutoRepeat():
             key = vimui.key_name(ev)
             if key:

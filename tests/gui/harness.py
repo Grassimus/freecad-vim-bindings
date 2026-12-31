@@ -11,7 +11,9 @@ from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest
 
 Qt = QtCore.Qt
+MAC = sys.platform == "darwin"
 SPECIAL = {"\r": Qt.Key_Return, "\x1b": Qt.Key_Escape, "\t": Qt.Key_Tab}
+CONTROL = Qt.MetaModifier if MAC else Qt.ControlModifier  # the real key
 app = QtGui.QApplication.instance()
 main = Gui.getMainWindow()
 wait = QTest.qWait
@@ -26,7 +28,7 @@ def keys(text, pause=30):
             continue
         w = app.focusWidget() or main
         if ctrl:
-            QTest.keyClick(w, c, Qt.ControlModifier)
+            QTest.keyClick(w, c, CONTROL)
         elif c == "\n":
             QTest.keyClick(w, Qt.Key_Return, Qt.ShiftModifier)
         elif c in SPECIAL:

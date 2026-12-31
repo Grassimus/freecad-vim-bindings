@@ -15,7 +15,7 @@ from PySide import QtCore, QtGui
 from PySide6.QtTest import QTest as QtTest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
+from harness import CONTROL, MAC, app, equal, finish, focus, keys, launch, main, view_3d, wait  # noqa: E402
 
 from freecad.vim_bindings import keys as keys_module  # noqa: E402
 from freecad.vim_bindings import (  # noqa: E402
@@ -2317,7 +2317,7 @@ def test_keys_page_records_every_key():
         def press(box):
             for code in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Tab, Qt.Key_Space, Qt.Key_J):
                 send(app.focusWidget(), code)
-            send(app.focusWidget(), Qt.Key_N, Qt.ControlModifier)
+            send(app.focusWidget(), Qt.Key_N, CONTROL)
             expected = "<Esc>", "<CR>", "<Tab>", " ", "j", "<C-n>"
             equal(box.field.typed, expected)
             box.field.put(())
@@ -2338,7 +2338,12 @@ def test_keys_page_records_every_key():
                 ("Enter always confirms a text field", False),
             )
 
-        cancel = lambda box: send(app.focusWidget(), Qt.Key_C, Qt.AltModifier)  # noqa: E731
+        def cancel(box):
+            if MAC:  # has no such keys for buttons
+                box.reject()
+            else:
+                send(app.focusWidget(), Qt.Key_C, Qt.AltModifier)
+
         with_dialog(page.add_key, press, conflict, rule, cancel)
         equal((page.changes, len(App.listDocuments())), ([], 1))
     finally:

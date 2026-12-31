@@ -6,6 +6,7 @@ import os
 from PySide import QtCore, QtGui
 
 from . import config, keychanges, keys, vimui
+from .keymap import MAC
 
 PATH = config.path()
 STORED = "Keys"  # name of the preferences page's changes in the settings
@@ -97,6 +98,9 @@ def edit():
 
 
 def open_editor(path):
+    if MAC:  # openUrl may run a .py file
+        QtCore.QProcess.startDetached("open", ["-t", path])
+        return
     if os.name != "nt":
         QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))
         return
