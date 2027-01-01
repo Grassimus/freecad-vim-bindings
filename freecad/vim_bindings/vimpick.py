@@ -158,6 +158,7 @@ class Picker(QtGui.QDialog):
         self.setWindowTitle(title)
         self.setModal(True)
         self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setProperty("vim_off", True)
         self.accept_value, self.reveal_value = accept_value, reveal_value
         self.copy_value = copy_value
         self.came_from = QtGui.QApplication.focusWidget()

@@ -38,7 +38,7 @@ All code is in `freecad/vim_bindings/`. Never create `freecad/__init__.py`: othe
 | `config.py`, `vimconfig.py` | read the user's `init.py`; apply it, `:config`, `:source` |
 | `vimnav.py` | main event filter, panel focus, leader keys; passes keys to the modules below |
 | `vimline.py` | insert, normal and visual mode in text, number and formula fields |
-| `vimtree.py`, `vimtasks.py`, `vimsheet.py` | model tree and properties, task panel, spreadsheets |
+| `vimtree.py`, `vimtasks.py`, `vimsheet.py` | model tree and properties, task panel and the fields of windows, spreadsheets |
 | `vimcmd.py` | the `:` line; the `COMMANDS` table defines every command |
 | `vimpick.py` | search dialogs: files, documents, objects, commands |
 | `vimmacro.py` | the ten macro slots |

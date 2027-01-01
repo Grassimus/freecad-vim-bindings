@@ -3710,6 +3710,312 @@ def test_keys_page_in_the_preferences():
         vimconfig.store_changes([])
 
 
+def cursor():
+    """The control with the cursor in a window of FreeCAD, or None."""
+    windows = vimnav._filter.windows
+    return windows.cursor if windows.marked(app.focusWidget()) else None
+
+
+def child(box, name):
+    return box.findChild(QtGui.QWidget, name)
+
+
+def put_cursor(w):
+    """Give the control w of a window the cursor, as Ctrl+hjkl does."""
+    vimnav._filter.windows.cursor = w
+    vimnav._filter.windows.enter(w.window())
+    wait(50)
+
+
+def test_config_fields_in_the_preferences():
+    document("Lid")
+    recent = App.ParamGet("User parameter:BaseApp/Preferences/RecentFiles")
+    before = recent.GetInt("RecentFiles", 4)
+    windows = vimnav._filter.windows
+
+    def into_the_fields(box):
+        for _ in range(50):  # it loads all its pages first
+            if not box.isAncestorOf(app.focusWidget() or main):
+                wait(100)
+        pages = next(v for v in box.findChildren(QtGui.QTreeView) if v.isVisible())
+        pages.setFocus()
+        keys("^l", 60)
+        equal((cursor() is None, cursor() is windows.ordered(box)[0]), (False, False))
+        equal(vimtasks.outer_area(cursor()) is None, False)
+        equal((windows.frame.visible(), vimui._label.text()), (True, "NORMAL"))
+        first = cursor()
+        keys("j", 60)
+        equal(cursor() in (None, first), False)
+        keys("k", 60)
+        equal(cursor() is first, True)
+        keys("^h", 60)  # the list of pages
+        equal((app.focusWidget() is pages, cursor()), (True, None))
+        keys("^l", 60)
+        equal(cursor() is first, True)
+        keys("G", 60)
+        equal(isinstance(cursor(), QtGui.QPushButton), True)
+        keys("gg", 60)
+        equal(cursor() is windows.ordered(box)[0], True)
+        put_cursor(child(box, "RecentFiles"))
+        keys("^h^l", 60)
+        equal(cursor() is child(box, "RecentFiles"), True)
+
+    def check_box(box):
+        w = child(box, "SplashScreen")
+        put_cursor(w)
+        old = w.isChecked()
+        keys("\r", 100)
+        equal((w.isChecked(), cursor() is w, dialog() is box), (not old, True, True))
+
+    def dropdown(box):
+        w = next(c for c in windows.controls(box) if isinstance(c, QtGui.QComboBox))
+        put_cursor(w)
+        old = w.currentText()
+        keys("\r", 200)
+        equal(open_list() is None, False)
+        keys("jk\x1b", 100)
+        equal((open_list(), cursor() is w, w.currentText()), (None, True, old))
+        equal(windows.frame.visible(), True)
+
+    def number(normal, cancel):
+        def step(box):
+            w = child(box, "RecentFiles")
+            w.setValue(4)
+            put_cursor(w)
+            keys("\r7\r", 100)  # keeps the value
+            equal((w.value(), cursor() is w, dialog() is box), (7, True, True))
+            keys("\r9" + cancel, 100)
+            equal((w.value(), cursor() is w, dialog() is box), (7, True, True))
+            keys("\r9" + normal, 100)
+            equal((app.focusWidget() is w, vimline.mode_of(w)), (True, "normal"))
+            keys("j", 60)  # goes on and keeps the value
+            equal((w.value(), cursor() in (None, w)), (9, False))
+
+        return step
+
+    def by_hand(box):
+        """Without the cursor, the keys are the window's."""
+        w = child(box, "SplashScreen")
+        put_cursor(w)
+        old = w.isChecked()
+        w.setFocus()
+        wait(50)
+        equal((cursor(), windows.frame.visible()), (None, False))
+        keys("jG ", 60)
+        equal((app.focusWidget() is w, w.isChecked()), (True, not old))
+
+    def another_page(box):
+        w = child(box, "RecentFiles")
+        put_cursor(w)
+        pages = next(v for v in box.findChildren(QtGui.QTreeView) if v.isVisible())
+        keys("^h", 60)
+        row = pages.visualRect(pages.model().index(1, 0))
+        QtTest.mouseClick(pages.viewport(), Qt.LeftButton, pos=row.center())
+        wait(200)
+        keys("^l", 100)
+        equal((w.isVisible(), cursor() in (None, w)), (False, False))
+        seen = []
+        for _ in range(5):
+            keys("j", 30)
+            seen.append(cursor())
+        equal(None in seen, False)
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        with_dialog(
+            lambda: Gui.runCommand("Std_DlgPreferences"),
+            into_the_fields,
+            check_box,
+            dropdown,
+            number(normal, cancel),
+            by_hand,
+            another_page,
+            lambda box: keys("\x1b", 100),
+        )
+        equal((dialog(), recent.GetInt("RecentFiles", 4)), (None, before))
+        wait(200)
+        equal((windows.box, windows.frame.timer.isActive()), (None, False))
+
+
+def test_lists_and_fields_of_a_window_together():
+    document("Lid")
+    windows = vimnav._filter.windows
+
+    def pages_and_fields(box):
+        for _ in range(50):  # it loads all its pages first
+            if not box.isAncestorOf(app.focusWidget() or main):
+                wait(100)
+        pages = next(v for v in box.findChildren(QtGui.QTreeView) if v.isVisible())
+
+        def row():
+            return pages.currentIndex().row(), pages.currentIndex().parent().row()
+
+        pages.setFocus()
+        keys("gg", 60)
+        top = row()
+        keys("^l", 60)
+        first = cursor()
+        equal(first is None, False)
+        keys("^hj", 60)  # the next page
+        equal(row() == top, False)
+        keys("gg", 60)  # the second g belongs to the list, too
+        equal((app.focusWidget() is pages, row()), (True, top))
+        keys("jj^l", 60)
+        equal((cursor() in (None, first), first.isVisible()), (False, False))
+        keys("^wh", 60)
+        equal(app.focusWidget() is pages, True)
+        keys("/x\x1b", 60)  # ends only the search
+        equal((dialog() is box, app.focusWidget() is pages), (True, True))
+
+    def opened_list(box):
+        pages = next(v for v in box.findChildren(QtGui.QTreeView) if v.isVisible())
+        put_cursor(pages)
+        keys("\r", 100)
+        equal(app.focusWidget() is pages, True)
+        keys("ggjgg/x\x1b", 60)
+        equal((app.focusWidget() is pages, cursor()), (True, None))
+        keys("\x1b", 60)  # back to the cursor
+        equal((cursor() is pages, dialog() is box), (True, True))
+
+    with_dialog(
+        lambda: Gui.runCommand("Std_DlgPreferences"),
+        pages_and_fields,
+        opened_list,
+        lambda box: keys("\x1b", 100),
+    )
+    equal((dialog(), windows.box), (None, None))
+
+
+def test_config_fields_in_other_windows():
+    windows = vimnav._filter.windows
+    document("Lid")
+    tree_at("Lid")
+    for config, normal, cancel in MODES:
+        use_config(config)
+        Gui.runCommand("Std_UnitsCalculator")  # not modal
+        wait(700)
+        box = app.focusWidget().window()
+        equal(box is main, False)
+        value, copy = child(box, "ValueInput"), child(box, "pushButton_Copy")
+        value.setFocus()
+        keys("^j", 60)
+        equal(cursor() in (None, value), False)
+        put_cursor(value)
+        keys_module.active.add(  # other actions of the task panel do not work here
+            vimnav.Mapping("n", ("x",), keys_module.ACTIONS["help"], "", ("tasks",))
+        )
+        keys("x", 200)
+        equal((dialog(), cursor() is value), (None, True))
+        keys("\r^a25" + cancel, 60)
+        equal((cursor() is value, value.text()), (True, "10.00 mm"))
+        keys("G", 60)
+        equal(isinstance(cursor(), QtGui.QPushButton), True)
+        keys("h\r", 100)
+        equal((cursor() is copy, box.isVisible()), (True, True))
+        value.setFocus()
+        keys(normal + "\x1b", 300)  # Esc closes the window as before
+        equal(shiboken6.isValid(box) and box.isVisible(), False)
+        wait(600)
+        equal((focus(), windows.box), ("TreeWidget", None))
+
+
+def small_window(*widgets):
+    """A modal window with these widgets and OK and Cancel. Its result ends in closed."""
+    box, closed = QtGui.QDialog(main), []
+    layout = QtGui.QVBoxLayout(box)
+    for w in widgets:
+        layout.addWidget(w)
+    buttons = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(box.accept)
+    buttons.rejected.connect(box.reject)
+    layout.addWidget(buttons)
+    box.finished.connect(closed.append)
+    box.setModal(True)
+    box.show()
+    widgets[0].setFocus()
+    wait(300)
+    return box, closed
+
+
+def test_config_fields_in_a_window_with_one_field():
+    for config, normal, cancel in MODES:
+        use_config(config)
+        for typed, result in (("5\r", 1), ("5" + normal + "\r", 1), ("5" + cancel, 0)):
+            box, closed = small_window(QtGui.QLineEdit())
+            keys(typed, 60)
+            equal((typed, closed), (typed, [result]))
+        field = QtGui.QLineEdit("ab")
+        box, closed = small_window(field)
+        keys("^j", 60)
+        equal((isinstance(cursor(), QtGui.QPushButton), closed), (True, []))
+        keys("^k", 60)
+        equal((cursor() is field, closed), (True, []))
+        keys("\r", 60)
+        equal((app.focusWidget() is field, field.selectedText(), closed), (True, "ab", []))
+        keys("x\r", 60)
+        equal((field.text(), cursor() is field, closed), ("x", True, []))
+        keys("x :", 60)  # no leader, no command line
+        equal((cursor() is field, field.text(), dialog() is box), (True, "x", True))
+        keys("\x1b", 60)
+        equal(closed, [0])
+
+
+def test_fields_in_a_window_of_all_kinds():
+    group = QtGui.QGroupBox("Group")
+    group.setCheckable(True)
+    inner, off, comment = QtGui.QCheckBox("Inner"), QtGui.QLineEdit(), QtGui.QTextEdit()
+    layout = QtGui.QVBoxLayout(group)
+    layout.addWidget(inner)
+    off.setEnabled(False)
+    rows = QtGui.QListWidget()
+    rows.addItems(["one", "two"])
+    edit = QtGui.QLineEdit("a")
+    box, closed = small_window(edit, group, off, comment, rows)
+    normal = key("text_normal", "i", "text")
+    keys(normal + "j", 60)
+    equal(cursor() is group, True)
+    keys("\r", 60)
+    equal((group.isChecked(), inner.isEnabled()), (False, False))
+    keys("\rj", 60)
+    equal(cursor() is inner, True)
+    keys("j", 60)
+    equal(cursor() is comment, True)  # the disabled field is skipped
+    keys("\rx\ry\x1b", 60)
+    equal((comment.toPlainText(), cursor() is comment), ("x\ny", True))
+    keys("j\r", 60)
+    equal((app.focusWidget() is rows, cursor()), (True, None))
+    keys("\x1b", 60)
+    equal((cursor() is rows, closed), (True, []))
+    keys("^k^j", 60)
+    equal(app.focusWidget() is rows, True)
+    keys("^j", 60)
+    equal(isinstance(cursor(), QtGui.QPushButton), True)
+    keys("k", 60)
+    # a dialog on top, e.g. for a colour: the cursor is back afterwards
+    top, _ = small_window(QtGui.QLineEdit())
+    equal(cursor(), None)
+    top.close()
+    wait(200)
+    equal((cursor() is rows, closed), (True, []))
+    box.close()
+
+
+def test_own_dialogs_have_no_cursor():
+    document("Lid")
+    box = None
+
+    def step(w):
+        nonlocal box
+        box = w
+        keys("^j", 60)
+        equal((vimui.dialog_of(w), cursor()), (None, None))
+
+    with_dialog(vimui.show_help, step)
+    with_dialog(lambda: (keys(key("commands"), 60), wait(1500)), step)
+    question = QtGui.QMessageBox(main)
+    equal(vimui.dialog_of(question), None)
+
+
 def test_config_none_escape():
     use_config("")
     doc = document("A")

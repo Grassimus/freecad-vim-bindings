@@ -79,6 +79,7 @@ class Recorder(QtGui.QDialog):
     def __init__(self, parent, title, check, modes=(), panels=()):
         super().__init__(parent)
         self.setWindowTitle(title)
+        self.setProperty("vim_off", True)
         self.check = check
         layout = QtGui.QVBoxLayout(self)
         about = QtGui.QLabel("Press the key, or several one after the other:")

@@ -51,31 +51,46 @@ def key_name(ev):
     return pressed(SPECIAL.get(ev.key()), ev.key(), ev.text(), *(bool(mods & m) for m in held))
 
 
-def inside(panel, kind):
-    """panel.findChildren(kind), for a panel that may be made in Python.
+def dialog_of(w):
+    """The window of FreeCAD that w is in, such as the preferences. None: the main
+    window, a panel, a list that popped up, or a dialog of the addon itself."""
+    window = w.window() if w is not None else None
+    if not isinstance(window, QtGui.QDialog) or window.property("vim_off"):
+        return None
+    return None if isinstance(window, (QtGui.QMessageBox, QtGui.QFileDialog)) else window
 
-    PySide does not notice when Qt deletes the widgets that FreeCAD loads for such a
-    panel, and findChildren keeps them. A new widget at the same place in memory
-    then gets the old Python object, and FreeCAD crashes. So tell PySide.
+
+def watch(child):
+    """Tell PySide when Qt deletes this widget.
+
+    PySide does not notice it for the widgets that FreeCAD loads for a panel made in
+    Python, and findChildren keeps them. A new widget at the same place in memory
+    then gets the old Python object, and FreeCAD crashes.
     """
+    if not child.property("vim_watched"):
+        child.setProperty("vim_watched", True)
+        if b"_PySideInvalidatePtr" not in map(bytes, child.dynamicPropertyNames()):
+            child.destroyed.connect(lambda *_, child=child: Shiboken.invalidate(child))
+
+
+def inside(panel, kind):
+    """panel.findChildren(kind), for a panel that may be made in Python."""
     found = []
     for child in panel.findChildren(QtCore.QObject):
-        if not child.property("vim_watched"):
-            child.setProperty("vim_watched", True)
-            if b"_PySideInvalidatePtr" not in map(bytes, child.dynamicPropertyNames()):
-                child.destroyed.connect(lambda *_, child=child: Shiboken.invalidate(child))
+        watch(child)
         if isinstance(child, kind):
             found.append(child)
     return found
 
 
-def dialog_of(w):
-    """The window of FreeCAD that w is in, such as the preferences. None: the main
-    window, a panel, a list that popped up, or a dialog of the addon itself."""
-    window = w.window()
-    if not isinstance(window, QtGui.QDialog) or window.property("vim_off"):
-        return None
-    return None if type(window).__module__.startswith(__package__) else window
+def shown(window, whole):
+    """The visible widgets in a window, without the parts of those of the kinds whole."""
+    for child in window.children():
+        watch(child)
+        if isinstance(child, QtGui.QWidget) and child.isVisible() and not child.isWindow():
+            yield child
+            if not isinstance(child, whole):
+                yield from shown(child, whole)
 
 
 def after_timeout(sequence, run):

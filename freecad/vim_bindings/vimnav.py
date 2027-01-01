@@ -236,6 +236,7 @@ class NavFilter(QtCore.QObject):
         self.tree = vimtree.TreeKeys(self)
         self.sheet = vimsheet.SheetKeys(self)
         self.tasks = vimtasks.TaskKeys(self)
+        self.windows = vimtasks.WindowKeys(self)
 
     # -- focus ------------------------------------------------------------
     def chosen(self, w):
@@ -392,6 +393,7 @@ class NavFilter(QtCore.QObject):
                     self.explicit = None
             except RuntimeError:
                 self.explicit = None
+        self.windows.focused(new)
         self.cancel_leader()
         self.sheet.count = ""
         self.show_mode()
@@ -436,11 +438,14 @@ class NavFilter(QtCore.QObject):
             mode = self.sheet.mode(w)
         elif vimtree.is_list(w) and self.plain_keys_allowed(w):
             mode = self.tree.mode(w)
-        elif self.in_tasks(w) and self.explicit is not None:
+        elif self.in_tasks(w) and self.explicit is not None or self.windows.marked(w):
             mode = "NORMAL"
         vimui.show_mode(mode)
 
     def move_focus(self, source, direction):
+        box = vimui.dialog_of(source)
+        if box is not None:
+            return self.windows.move(box, source, direction)
         panels = _panels()
         here = next((p for p in panels if p[1] is source or p[1].isAncestorOf(source)), None)
         if here is None:
@@ -609,8 +614,10 @@ class NavFilter(QtCore.QObject):
         if self.tasks.passing:
             return False
         dropdown = vimtasks.dropdown_of(w) is not None
+        box = None if dropdown else vimui.dialog_of(w)
         in_dialog = vimtasks.in_dialog(w)
-        if QtGui.QApplication.activeModalWidget() is not None and not (dropdown or in_dialog):
+        modal = QtGui.QApplication.activeModalWidget() is not None and not dropdown
+        if modal and box is None and not in_dialog:
             return False
         focus = QtGui.QApplication.focusWidget()
         if w is not focus and not (focus is None and w is Gui.getMainWindow()):
@@ -618,11 +625,17 @@ class NavFilter(QtCore.QObject):
         press, key = kind == KeyPress, vimui.key_name(ev)
         if dropdown:
             return self.dropdown_key(w, key, press, ev)
+        ends_search = key == "<Esc>" and self.tasks.searching is w
+        if box is not None and not ends_search and self.window_key(w, key, press, ev):
+            return True
         if in_dialog:
             if press and w.objectName() == "groupsTreeView":  # pages of the preferences
                 before = QtCore.QPersistentModelIndex(w.currentIndex())
                 QtCore.QTimer.singleShot(0, lambda: self.page_moved(w, before))
             return self.dialog_key(w, key, press, ev)
+        recording = w.metaObject().className() in vimtasks.RECORDERS
+        if modal or recording or self.windows.marked(w):
+            return False
         self.watch_tool()  # before chosen(): the tool may have moved the focus
         self.chosen(w)
         table = vimsheet.table_of(w)
@@ -642,6 +655,20 @@ class NavFilter(QtCore.QObject):
         if takes_text(w):
             return self.text_key(w, key, press, ev)
         used = self.panel_key(w, key, press, ev, table)
+        if used and not press:
+            ev.accept()
+        return used
+
+    def window_key(self, w, key, press, ev):
+        """Keys in a window of FreeCAD, such as the preferences."""
+        if not key or (
+            w.metaObject().className() in vimtasks.RECORDERS
+            and not (key == "<Esc>" and self.windows.opened(w))
+        ):
+            return False
+        if takes_text(w):
+            return self.text_key(w, key, press, ev)
+        used = self.windows.window_key(w, key, press)
         if used and not press:
             ev.accept()
         return used
@@ -693,7 +720,8 @@ class NavFilter(QtCore.QObject):
         if len(key) > 1 and not self.inline_editor(w):
             mapping = keys.active.resolve(mode, "text", (key,))[0]
             name = mapping.name if mapping is not None else ""
-            if name.startswith("window_") or name == "leave_editing":
+            modal = QtGui.QApplication.activeModalWidget() is not None
+            if name.startswith("window_") or name == "leave_editing" and not modal:
                 if press:
                     self.run(mapping)
                 else:
@@ -702,7 +730,11 @@ class NavFilter(QtCore.QObject):
         if key == "<Esc>" and press:
             if not keys.active.resolve(mode, "text", (key,))[0]:
                 self.tree.field.cancel(w)
-        return self.tasks.field_key(w, key, press, ev)
+        return self.cursor_of(w).field_key(w, key, press, ev)
+
+    def cursor_of(self, w):
+        """The module for the fields around w: a window's or the task panel's."""
+        return self.tasks if vimui.dialog_of(w) is None else self.windows
 
     def place(self, w, table):
         """(mode, panel) that decide what a key means."""
@@ -720,6 +752,8 @@ class NavFilter(QtCore.QObject):
             return "n", "list"
         if self.in_tasks(w) and self.explicit is not None:
             return "n", "list" if isinstance(w, QtGui.QAbstractItemView) else "tasks"
+        if self.windows.marked(w):
+            return "n", "tasks"
         if isinstance(w, QtGui.QGraphicsView) or w is Gui.getMainWindow():
             return "n", "view"
         return "n", OTHER
@@ -835,7 +869,7 @@ class NavFilter(QtCore.QObject):
             self.tree.key(w, code)
             self.allow_keys(explicit)  # selecting visits the 3D view and comes back
         else:
-            self.tasks.key(w, code)
+            (self.tasks if vimtasks.in_dialog(w) else self.cursor_of(w)).key(w, code)
         return True
 
     @staticmethod
@@ -915,5 +949,10 @@ def refresh_marks():
     """After :set, redraw the ring and the cursor in the new style."""
     if _filter is not None:
         _filter.ring.update()
-        for frame in (_filter.ring, _filter.tasks.frame, _filter.tree.frame):
+        for frame in (
+            _filter.ring,
+            _filter.tasks.frame,
+            _filter.windows.frame,
+            _filter.tree.frame,
+        ):
             frame.repaint()
