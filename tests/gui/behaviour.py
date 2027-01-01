@@ -2697,6 +2697,305 @@ def test_dropdown_in_a_dialog():
     box.close()
 
 
+def spot(view):
+    """Row, column and parent's text of the current item."""
+    at = view.currentIndex()
+    return at.row(), at.column(), at.parent().data()
+
+
+def press(view, code):
+    """An arrow key or the like, and where it leads."""
+    QtTest.keyClick(view, code)
+    wait(60)
+    return spot(view)
+
+
+def typed_in(view, text, pause=60):
+    keys(text, pause)
+    return spot(view)
+
+
+def list_keys():
+    return {n: key("list_" + n) for n in ("down", "up", "first", "last", "half_down", "half_up")}
+
+
+def page_tree(box):
+    """The tree of pages in the preferences."""
+    return min(
+        (v for v in box.findChildren(QtGui.QTreeView) if v.isVisible()),
+        key=lambda v: v.mapTo(box, QtCore.QPoint(0, 0)).x(),
+    )
+
+
+def test_dialog_list_in_the_preferences():
+    document("Lid")
+    k, search = list_keys(), key("list_search")
+    close, unfold = key("list_left"), key("list_right")
+
+    def pages(box):
+        return [s.currentIndex() for s in box.findChildren(QtGui.QStackedWidget) if s.isVisible()]
+
+    def moves(box):
+        view = page_tree(box)
+        view.setFocus()
+        first, shown = press(view, Qt.Key_Home), pages(box)
+        below = press(view, Qt.Key_Down)
+        last = press(view, Qt.Key_End)
+        for typed, expected in (
+            (k["first"], first),
+            (k["down"], below),
+            (k["up"], first),
+            (k["last"], last),
+            (k["first"] + k["down"], below),
+        ):
+            equal((typed, typed_in(view, typed)), (typed, expected))
+        equal(pages(box), shown)
+        typed_in(view, k["down"] * 2)
+        wait(50)
+        equal(pages(box) != shown, True)  # the page follows
+        press(view, Qt.Key_Home)
+        down, groups = [first], set()
+        for _ in range(12):
+            down.append(typed_in(view, k["down"]))
+            if down[-1][2] is None:
+                groups.add(pages(box)[0])
+        equal(len(groups) > 1, True)
+        for expected in down[-2::-1]:  # no group closes or keeps the cursor on the way
+            equal(typed_in(view, k["up"]), expected)
+        equal(pages(box), shown)
+        press(view, Qt.Key_Home)
+        half = typed_in(view, k["half_down"])
+        equal(half not in (first, below), True)
+        equal(typed_in(view, k["half_up"]), first)
+        item = view.currentIndex()
+        for typed, is_open in ((close, False), (unfold, True), (close, False), (unfold, True)):
+            typed_in(view, typed)
+            equal((typed, view.isExpanded(item), spot(view)), (typed, is_open, first))
+
+    def others(box):
+        view = page_tree(box)
+        before = press(view, Qt.Key_Home)
+        keys("^j^l^k^h", 60)
+        keys("\\", 60)
+        equal((spot(view), app.focusWidget() is view), (before, True))
+        equal((vimnav._filter.keys.typed, vimui._toast), ((), None))
+
+    def searches(box):
+        view = page_tree(box)
+        index, names = view.model().index(0, 0), []
+        while index.isValid():
+            names.append(index.data())
+            index = view.indexBelow(index)
+        letters = "".join(k.values()) + close + unfold
+        name = next(n for n in names[2:] if n[0].lower() in letters)
+        for end in "\r\x1b":
+            press(view, Qt.Key_Home)
+            wait(app.keyboardInputInterval() + 50)
+            keys(search + name[:3].lower(), 30)
+            equal(view.currentIndex().data()[:3], name[:3])
+            keys(end, 60)
+            equal((dialog() is box, view.currentIndex().data()[:3]), (True, name[:3]))
+            equal(typed_in(view, k["first"]), press(view, Qt.Key_Home))
+        keys(search, 30)
+        below = press(view, Qt.Key_Down)  # ends the search, too
+        press(view, Qt.Key_Home)
+        equal(typed_in(view, k["down"]), below)
+
+    def leaves(end):
+        def do(box):
+            page_tree(box).setFocus()
+            keys(k["down"] + end, 300)
+            equal(dialog(), None)
+
+        return do
+
+    def show():
+        Gui.runCommand("Std_DlgPreferences")
+
+    with_dialog(show, moves, others, searches, leaves("\x1b"))
+    with_dialog(show, leaves("\r"))
+
+
+def test_dialog_list_of_the_keys_page():
+    def check(box):
+        page = next(p for p in box.findChildren(QtGui.QWidget) if hasattr(p, "reset_all"))
+        page.search.setFocus()
+        wait(300)
+        keys("half", 30)
+        equal(page.search.text(), "half")
+        page.table.setFocus()
+        first = press(page.table, Qt.Key_Home)
+        below = press(page.table, Qt.Key_Down)
+        press(page.table, Qt.Key_Home)
+        equal(typed_in(page.table, key("list_down")), below)  # only what the search shows
+        equal("half" in page.row().label, True)
+        equal(typed_in(page.table, key("list_first")), first)
+        equal(page.changes, [])
+
+    with_dialog(lambda: Gui.showPreferences(vimprefs.GROUP, 0), check)
+
+
+def test_dialog_list_in_the_parameter_editor():
+    def check(box):
+        view = next(v for v in box.findChildren(QtGui.QTreeView) if v.model().rowCount())
+        view.setFocus()
+        first = press(view, Qt.Key_Home)
+        below = press(view, Qt.Key_Down)
+        equal(first != below, True)
+        for typed, expected in (("first", first), ("down", below), ("up", first)):
+            equal((typed, typed_in(view, key("list_" + typed))), (typed, expected))
+        keys(key("list_down") + "\x1b", 300)
+        equal(dialog(), None)
+
+    with_dialog(lambda: Gui.runCommand("Std_DlgParameter"), check)
+
+
+def test_dialog_list_in_a_window_that_is_not_modal():
+    doc = document("Lid")
+    Gui.Selection.addSelection(doc.Lid)
+    before = set(app.topLevelWidgets())
+    Gui.runCommand("Std_DlgCustomize")
+    wait(900)
+    box = next(
+        w
+        for w in app.topLevelWidgets()
+        if w not in before and w.isVisible() and isinstance(w, QtGui.QDialog)
+    )
+    try:
+        equal(app.activeModalWidget(), None)
+        views = [
+            v
+            for v in box.findChildren(QtGui.QAbstractItemView)
+            if v.isVisible() and v.model().rowCount() > 2
+        ]
+        equal(bool(views), True)
+        k = list_keys()
+        for view in views:
+            view.setFocus()
+            first, below = press(view, Qt.Key_Home), press(view, Qt.Key_Down)
+            last = press(view, Qt.Key_End)
+            for name, expected in (
+                ("first", first),
+                ("down", below),
+                ("up", first),
+                ("last", last),
+            ):
+                equal((name, typed_in(view, k[name])), (name, expected))
+            for letter in "jgv/":  # none of them is a shortcut of FreeCAD now
+                ev = QtGui.QKeyEvent(QtCore.QEvent.ShortcutOverride, 0, Qt.NoModifier, letter)
+                ev.ignore()
+                app.sendEvent(view, ev)
+                equal((letter, ev.isAccepted()), (letter, True))
+        keys("\x1b", 300)
+        equal(shiboken6.isValid(box) and box.isVisible(), False)
+    finally:
+        if shiboken6.isValid(box):
+            box.close()
+
+
+def test_dialog_list_as_a_table():
+    box = QtGui.QDialog(main)
+    table_view = QtGui.QTableWidget(5, 3, box)
+    for row in range(5):
+        for column in range(3):
+            table_view.setItem(row, column, QtGui.QTableWidgetItem("%d%d" % (row, column)))
+    table_view.setRowHidden(0, True)
+    table_view.setRowHidden(4, True)
+    QtGui.QVBoxLayout(box).addWidget(table_view)
+    box.setModal(True)
+    box.show()
+    wait(200)
+    k = list_keys()
+    table_view.setFocus()
+    table_view.setCurrentCell(1, 1)
+    for typed, row, column in (
+        (k["down"], 2, 1),
+        (k["last"], 3, 1),
+        (k["first"], 1, 1),
+        (key("list_right"), 1, 2),
+        (key("list_left") * 2, 1, 0),
+        (k["half_down"], 3, 0),
+        (k["half_up"], 1, 0),
+    ):
+        equal((typed, typed_in(table_view, typed)[:2]), (typed, (row, column)))
+        equal([i.text() for i in table_view.selectedItems()], ["%d%d" % (row, column)])
+    table_view.editItem(table_view.currentItem())
+    app.focusWidget().selectAll()
+    keys("jkgg\r", 60)
+    equal((table_view.item(1, 0).text(), box.isVisible()), ("jkgg", True))
+    box.close()
+
+
+def test_dialog_list_in_the_file_dialog():
+    for name in ("one", "two", "three"):
+        open(os.path.join(FOLDER, name + ".txt"), "w").close()
+    box = QtGui.QFileDialog(main, "Open", FOLDER)
+    box.setOption(QtGui.QFileDialog.DontUseNativeDialog)
+    box.setModal(True)
+    box.show()
+    wait(500)
+    views = [box.findChild(QtGui.QAbstractItemView, n) for n in ("listView", "treeView")]
+    view = next(v for v in views if v.isVisible())
+    view.setFocus()
+    first, below = press(view, Qt.Key_Home), press(view, Qt.Key_Down)
+    equal(typed_in(view, key("list_first")), first)
+    equal(typed_in(view, key("list_down")), below)
+    keys("\x1b", 100)
+    equal(box.isVisible(), False)
+
+
+def test_config_dialog_list():
+    use_config(
+        "vim.g.mapleader = ' '\n"
+        "map = vim.keymap.set\n"
+        "map('i', 'jj', fc.text_normal)\n"
+        "map('n', '<leader><leader>', fc.toggle_visibility)\n"
+        "map('n', 'e', fc.list_down, panel='list')\n"
+        "map('n', 'q', fc.list_leave, panel='list')\n"
+    )
+    for modal in (True, False):
+        box = QtGui.QDialog(main)
+        view = QtGui.QListWidget(box)
+        view.addItems(["ant", "bee", "elk", "hen"])
+        for row in range(4):
+            view.item(row).setCheckState(Qt.Unchecked)
+        QtGui.QVBoxLayout(box).addWidget(view)
+        box.setModal(modal)
+        box.show()
+        box.activateWindow()
+        wait(200)
+        view.setFocus()
+        view.setCurrentRow(0)
+        equal(typed_in(view, "e")[0], 1)
+        keys(" ", 60)
+        equal(view.item(1).checkState(), Qt.Checked)
+        equal(vimnav._filter.keys.typed, ())
+        equal(typed_in(view, "/h\x1b")[0], 3)
+        equal(box.isVisible(), True)
+        wait(app.keyboardInputInterval() + 50)
+        equal(typed_in(view, "b")[0], 1)  # without a meaning: Qt's search
+        keys("q", 100)
+        equal(box.isVisible(), False)
+
+
+def test_letters_of_dialog_lists_search_in_a_dropdown():
+    box = QtGui.QDialog(main)
+    combo = QtGui.QComboBox(box)
+    combo.addItems(["one", "hat", "lid"])
+    box.setModal(True)
+    box.show()
+    wait(200)
+    combo.setFocus()
+    for letter, row in (("h", 1), ("l", 2)):
+        combo.showPopup()
+        wait(200)
+        wait(app.keyboardInputInterval() + 50)
+        keys(letter, 60)
+        equal((letter, open_list().currentIndex().row()), (letter, row))
+        keys(key("list_leave"), 100)
+    box.close()
+
+
 def test_deleted_fields_of_a_task_panel_are_known():
     """FreeCAD's panels in Python: PySide took their deleted fields for living ones, and crashed."""
     document("Lid")

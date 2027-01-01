@@ -69,6 +69,15 @@ def inside(panel, kind):
     return found
 
 
+def dialog_of(w):
+    """The window of FreeCAD that w is in, such as the preferences. None: the main
+    window, a panel, a list that popped up, or a dialog of the addon itself."""
+    window = w.window()
+    if not isinstance(window, QtGui.QDialog) or window.property("vim_off"):
+        return None
+    return None if type(window).__module__.startswith(__package__) else window
+
+
 def after_timeout(sequence, run):
     """Run what was typed so far, unless another key follows in time."""
     typed = sequence.typed
@@ -169,6 +178,7 @@ def which_key(rows):
 def show_help():
     box = QtGui.QDialog(Gui.getMainWindow())
     box.setWindowTitle("Vim keys")
+    box.setProperty("vim_off", True)
     text = QtGui.QTextBrowser()
     text.setHtml(help_html())
     layout = QtGui.QVBoxLayout(box)

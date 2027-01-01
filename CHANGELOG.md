@@ -22,6 +22,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - Leader keys start the tools of PartDesign (`<leader>p`), Part (`b`), Assembly (`a`), Draft (`d`) and TechDraw (`w`) from any workbench, and set the view (`v`). An open sketch is closed and used.
 - A page in FreeCAD's preferences lists every key and can change it, with warnings about conflicts.
 - `j k gg G Ctrl+d Ctrl+u` and `/` in open dropdown lists.
+- `j k gg G Ctrl+d Ctrl+u` and `/` in the lists, trees and tables of FreeCAD's dialogs, such as the preferences. `h` and `l` close and open a branch.
 - Text fields in normal mode have the accent colour, with readable text in light and dark themes.
 - `m` in the tree marks items that are not next to each other. `v` adds a range, `Esc` clears the marks.
 - Normal, insert and visual mode in number and formula fields, too: in tool panels, properties and dialogs. In a tool panel, `j` and `k` in normal mode go to the next or previous field.

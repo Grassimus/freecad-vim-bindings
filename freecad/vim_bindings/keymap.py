@@ -15,7 +15,7 @@ PANELS = {  # name -> heading in the help
     "tree": "Tree",
     "properties": "Properties",
     "tasks": "Tasks",
-    "list": "Lists in the task panel, and dropdown lists",
+    "list": "Lists in the task panel and in dialogs, and dropdown lists",
     "sheet": "Spreadsheet",
     "view": "3D view",
     "text": "Text fields",
