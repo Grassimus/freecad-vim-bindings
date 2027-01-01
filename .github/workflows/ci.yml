@@ -40,7 +40,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y xvfb openbox libegl1 libgl1
       - run: python tests/gui/run.py --part 1/2
       - run: python tests/gui/run.py --part 2/2
+        if: ${{ !cancelled() }}  # show all failures at once
       - run: python tests/gui/run.py --shortcuts
+        if: ${{ !cancelled() }}  # show all failures at once
 
   macos:
     runs-on: macos-latest
@@ -58,4 +60,6 @@ jobs:
       # one after the other: a Mac has only one active program
       - run: python tests/gui/run.py --part 1/2
       - run: python tests/gui/run.py --part 2/2
+        if: ${{ !cancelled() }}  # show all failures at once
       - run: python tests/gui/run.py --shortcuts
+        if: ${{ !cancelled() }}  # show all failures at once
