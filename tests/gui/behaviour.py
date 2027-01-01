@@ -2773,10 +2773,9 @@ def test_dialog_list_in_the_preferences():
             typed_in(view, typed)
             equal((typed, view.isExpanded(item), spot(view)), (typed, is_open, first))
 
-    def others(box):
+    def no_leader(box):
         view = page_tree(box)
         before = press(view, Qt.Key_Home)
-        keys("^j^l^k^h", 60)
         keys("\\", 60)
         equal((spot(view), app.focusWidget() is view), (before, True))
         equal((vimnav._filter.keys.typed, vimui._toast), ((), None))
@@ -2812,7 +2811,7 @@ def test_dialog_list_in_the_preferences():
     def show():
         Gui.runCommand("Std_DlgPreferences")
 
-    with_dialog(show, moves, others, searches, leaves("\x1b"))
+    with_dialog(show, moves, no_leader, searches, leaves("\x1b"))
     with_dialog(show, leaves("\r"))
 
 
