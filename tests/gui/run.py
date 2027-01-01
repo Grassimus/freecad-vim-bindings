@@ -111,6 +111,10 @@ for name, problem in ({} if args.shortcuts else start("behaviour.py")).items():
     if problem:
         failed += 1
         print("     " + problem.strip().replace("\n", "\n     "))
+        if os.environ.get("GITHUB_ACTIONS"):  # also on the page of the run, without a login
+            print(
+                f"::error title={name}::" + problem.strip().replace("%", "%25").replace("\n", "%0A")
+            )
 
 if not args.k and not args.part:
     # macOS has one active program, and only that one gets shortcuts
