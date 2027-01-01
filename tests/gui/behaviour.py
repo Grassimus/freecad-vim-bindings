@@ -987,7 +987,8 @@ def give_up(name, seconds=120):
 
     def stop():
         w = dialog()
-        finish({name: "Stuck. Open dialog: %s" % (w and w.windowTitle())})
+        stack = "".join(traceback.format_stack())
+        finish({name: "Stuck. Open dialog: %s\n%s" % (w and w.windowTitle(), stack)})
 
     timer = QtCore.QTimer(app)
     timer.setSingleShot(True)
@@ -2804,8 +2805,7 @@ def test_dialog_list_in_the_preferences():
     def leaves(end):
         def do(box):
             page_tree(box).setFocus()
-            keys(k["down"] + end, 300)
-            equal(dialog(), None)
+            close_by_keys(k["down"] + end)(box)
 
         return do
 
@@ -2844,10 +2844,9 @@ def test_dialog_list_in_the_parameter_editor():
         equal(first != below, True)
         for typed, expected in (("first", first), ("down", below), ("up", first)):
             equal((typed, typed_in(view, key("list_" + typed))), (typed, expected))
-        keys(key("list_down") + "\x1b", 300)
-        equal(dialog(), None)
+        keys(key("list_down"))
 
-    with_dialog(lambda: Gui.runCommand("Std_DlgParameter"), check)
+    with_dialog(lambda: Gui.runCommand("Std_DlgParameter"), check, close_by_keys("\x1b"))
 
 
 def test_dialog_list_in_a_window_that_is_not_modal():
@@ -3248,8 +3247,7 @@ def test_config_modes_in_a_dimension():
     def typed(text, *expected):
         def step(_box):
             keys(text, 60)
-            if expected:
-                equal(field_state(), expected)
+            equal(field_state(), expected)
 
         return step
 
@@ -3261,12 +3259,12 @@ def test_config_modes_in_a_dimension():
             typed("27", "insert", "27 mm"),
             typed(normal, "normal", "27 mm"),
             typed("0x", "normal", "7 mm"),
-            typed("\x1b"),
+            close_by_keys("\x1b"),
         )
         equal((dialog(), sketch.Constraints[0].Value, doc.UndoNames), (None, 10, []))
-        with_dialog(open_it, typed("27" + cancel))
+        with_dialog(open_it, close_by_keys("27" + cancel))
         equal((dialog(), sketch.Constraints[0].Value, doc.UndoNames), (None, 10, []))
-        with_dialog(open_it, typed("27" + normal + "\r"))
+        with_dialog(open_it, close_by_keys("27" + normal + "\r"))
         equal((dialog(), sketch.Constraints[0].Value), (None, 27))
         sketch.setDatum(0, 10)
 
@@ -3307,9 +3305,6 @@ def test_modes_in_the_search_of_the_preferences():
     def open_it():
         Gui.runCommand("Std_DlgPreferences")
 
-    def closes(text):
-        return lambda _box: keys(text, 200)
-
     for config, normal, cancel in MODES:
         use_config(config)
         with_dialog(
@@ -3325,12 +3320,14 @@ def test_modes_in_the_search_of_the_preferences():
             choose,
         )
         for text in ("", "grid"):  # without and with results
-            with_dialog(open_it, start, closes(text + normal + "\x1b"))
+            with_dialog(open_it, start, close_by_keys(text + normal + "\x1b"))
             equal(dialog(), None)
-        with_dialog(open_it, start, closes("zzzzzz" + cancel))
+        with_dialog(open_it, start, close_by_keys("zzzzzz" + cancel))
         equal(dialog(), None)
         if cancel == "\x1b":  # Esc in insert mode closes only the list, as in FreeCAD
-            with_dialog(open_it, start, typed("grid\x1b", "insert", "grid", False), closes("\x1b"))
+            with_dialog(
+                open_it, start, typed("grid\x1b", "insert", "grid", False), close_by_keys("\x1b")
+            )
             equal(dialog(), None)
 
 
@@ -3541,6 +3538,20 @@ def test_config_keys_are_in_the_help():
         equal((part, part in text), (part, True))
     for action in keys_module.ACTIONS.values():
         equal((action.name, bool(action.code or action.run)), (action.name, True))
+
+
+def close_by_keys(text, pause=60):
+    """A last step for with_dialog(): the last of these keys closes the dialog.
+
+    Do not wait after it: on macOS, FreeCAD then never returns from the closed dialog.
+    """
+
+    def step(_box):
+        keys(text[:-1], pause)
+        keys(text[-1], 0)
+        equal(dialog(), None)
+
+    return step
 
 
 def with_dialog(open_it, *steps):
@@ -3830,7 +3841,7 @@ def test_config_fields_in_the_preferences():
             number(normal, cancel),
             by_hand,
             another_page,
-            lambda box: keys("\x1b", 100),
+            close_by_keys("\x1b"),
         )
         equal((dialog(), recent.GetInt("RecentFiles", 4)), (None, before))
         wait(200)
@@ -3881,7 +3892,7 @@ def test_lists_and_fields_of_a_window_together():
         lambda: Gui.runCommand("Std_DlgPreferences"),
         pages_and_fields,
         opened_list,
-        lambda box: keys("\x1b", 100),
+        close_by_keys("\x1b"),
     )
     equal((dialog(), windows.box), (None, None))
 
