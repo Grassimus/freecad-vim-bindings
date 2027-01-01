@@ -66,6 +66,7 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - In a number field, digits in normal mode are counts. Units, `=` for a formula, the arrow keys and the mouse wheel work as in FreeCAD; `=` only in insert mode. Letters of a mapping such as `jj` never appear in the field.
 - In a field of a tool panel, a key that means nothing in normal mode belongs to the panel: `j` and `k` go on to the next or previous field, and `gg`, `G`, `:` and the leader work, too. The value is kept, and the panel then has the keys, as described under Tasks.
 - FreeCAD's formula editor has several lines. The keys work on the current one. If its list of suggestions is open, the key for normal mode closes it, too. Without a mapping, `Esc` closes only the list, as in FreeCAD.
+- In the search field of FreeCAD's preferences, the key for normal mode closes the list of results, too, and Esc in normal mode closes the window. Without a mapping, `Esc` in insert mode closes an open list first. The arrow keys and Enter choose in the list, as in FreeCAD.
 - The fields next to the cursor, while drawing in a sketch, belong to FreeCAD: `Esc` does what it does without the addon, at once (it ends the drawing tool; FreeCAD 1.1 ignores it there), and Tab and Enter work as always. Only another key for normal mode, such as `jj`, changes the mode there. They always open in insert mode.
 - Dropdown lists that also take text, and date fields, have no modes.
 

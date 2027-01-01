@@ -31,6 +31,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 - `:set timeoutlen=` and `:set startmode=`.
 
 ### Fixed
+- `Esc` works in the search field of FreeCAD's preferences: first normal mode, then it closes the window.
 - FreeCAD no longer crashes some time after a tool with a panel made in Python, such as those of Draft and Assembly, was closed.
 - No more errors in the report view when `Enter` in a list closes that list, e.g. when choosing the plane of a new sketch.
 - `jj` or similar keys for normal mode keep the chosen row in a search.

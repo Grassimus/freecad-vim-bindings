@@ -2972,6 +2972,69 @@ def test_config_modes_in_a_dimension():
         sketch.setDatum(0, 10)
 
 
+def test_modes_in_the_search_of_the_preferences():
+    """FreeCAD filters the keys of this field for the whole application, and keeps Esc."""
+
+    def results(box):
+        lists = box.findChildren(QtGui.QListWidget)
+        return [v for v in lists if v.isWindow() and v.isVisible()]
+
+    def typed(text, mode, value, listed=None):
+        def step(box):
+            keys(text, 60)
+            wait(200)
+            equal((app.focusWidget().objectName(), *field_state()), ("searchBox", mode, value))
+            if listed is not None:
+                equal(bool(results(box)), listed)
+
+        return step
+
+    def start(box):
+        box.findChild(QtGui.QLineEdit, "searchBox").setFocus()
+        wait(100)
+
+    def choose(box):
+        """Arrows and Enter in the list are FreeCAD's."""
+        rows = results(box)[0]
+        before = rows.currentRow()
+        QtTest.keyClick(app.focusWidget(), Qt.Key_Down)
+        if rows.currentRow() == before:
+            raise AssertionError("Down does not move")
+        QtTest.keyClick(app.focusWidget(), Qt.Key_Up)
+        equal(rows.currentRow(), before)
+        keys("\r", 300)
+        equal((bool(dialog()), results(box)), (True, []))
+
+    def open_it():
+        Gui.runCommand("Std_DlgPreferences")
+
+    def closes(text):
+        return lambda _box: keys(text, 200)
+
+    for config, normal, cancel in MODES:
+        use_config(config)
+        with_dialog(
+            open_it,
+            start,
+            typed("grid", "insert", "grid", True),
+            typed(normal, "normal", "grid", False),
+            typed("x", "normal", "gri", True),  # a change searches again
+            typed("v", "visual", "gri"),
+            typed("\x1b", "normal", "gri"),
+            typed("a", "insert", "gri"),
+            typed("d", "insert", "grid", True),
+            choose,
+        )
+        for text in ("", "grid"):  # without and with results
+            with_dialog(open_it, start, closes(text + normal + "\x1b"))
+            equal(dialog(), None)
+        with_dialog(open_it, start, closes("zzzzzz" + cancel))
+        equal(dialog(), None)
+        if cancel == "\x1b":  # Esc in insert mode closes only the list, as in FreeCAD
+            with_dialog(open_it, start, typed("grid\x1b", "insert", "grid", False), closes("\x1b"))
+            equal(dialog(), None)
+
+
 def test_config_modes_in_a_formula():
     doc = pad_document()
     thing = doc.addObject("App::FeaturePython", "Thing")
