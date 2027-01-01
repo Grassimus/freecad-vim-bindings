@@ -480,22 +480,32 @@ class WindowKeys(TaskKeys):
         super().leave(w, box, restore)
 
     def enter(self, box):
+        if box is not self.box:
+            box.finished.connect(self.forget_closed)  # on macOS, focused() comes too early
         self.box = self.nav.explicit = box
         box.setFocus(Qt.ShortcutFocusReason)
         self.frame.update()
 
+    def forget_closed(self, *_):
+        """Drop the window if it was closed."""
+        try:
+            closed = self.box is not None and not self.box.isVisible()
+        except RuntimeError:
+            closed = True
+        if closed:
+            if self.nav.explicit is self.box:
+                self.nav.explicit = None
+            self.box = self.cursor = self.entered = None
+            self.frame.update()
+
     def focused(self, w):
         """The focus moved to w: the cursor goes if the user clicked another field."""
-        try:
-            if self.box is not None and not self.box.isVisible():
-                self.box = self.cursor = self.entered = None
-            if self.box is not None and self.home(w) is self.box:
-                if w is self.box or self.opened(w):  # also back from a dialog on top
-                    self.nav.explicit = self.box
-                else:
-                    self.nav.explicit = self.entered = None
-        except RuntimeError:  # closed in the meantime
-            self.box = self.cursor = self.entered = None
+        self.forget_closed()
+        if self.box is not None and self.home(w) is self.box:
+            if w is self.box or self.opened(w):  # also back from a dialog on top
+                self.nav.explicit = self.box
+            else:
+                self.nav.explicit = self.entered = None
         self.frame.update()
 
     def neighbour(self, box, everything, k):

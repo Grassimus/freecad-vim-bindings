@@ -4000,6 +4000,23 @@ def test_fields_in_a_window_of_all_kinds():
     box.close()
 
 
+def test_a_closed_window_is_forgotten():
+    """On macOS, the focus leaves a window before it is hidden, and does not change again."""
+    windows = vimnav._filter.windows
+    for end in ("reject", "accept"):
+        box, _ = small_window(QtGui.QLineEdit())
+        keys("^j", 60)
+        equal(windows.box is box, True)
+        windows.focused = lambda w: None
+        try:
+            getattr(box, end)()
+            wait(100)
+        finally:
+            del windows.focused
+        equal((windows.box, windows.cursor, vimnav._filter.explicit is box), (None, None, False))
+        equal(windows.frame.timer.isActive(), False)
+
+
 def test_own_dialogs_have_no_cursor():
     document("Lid")
     box = None
