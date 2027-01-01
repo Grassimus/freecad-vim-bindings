@@ -243,6 +243,8 @@ class VimFilter(QtCore.QObject):
             pass  # closed in the meantime
 
     def to_normal(self, w):
+        for results in _search.results(w):
+            results.hide()
         w.deselect()
         w.setCursorPosition(max(0, w.cursorPosition() - 1))
         self.set_mode(w, "normal")
@@ -446,6 +448,47 @@ class VimFilter(QtCore.QObject):
             w.insert(QtGui.QApplication.clipboard().text() * count)
 
 
+class SearchField(QtCore.QObject):
+    """Esc in the search field of FreeCAD's preferences.
+
+    FreeCAD filters the keys of this field for the whole application, so it gets them
+    before VimFilter does, and keeps every Esc. This filter is in front of FreeCAD's.
+    PySide may make a new object for the same field, so do not store it to compare it.
+    """
+
+    def attach(self, _old, new):
+        """The focus moved to new."""
+        app = QtGui.QApplication.instance()
+        app.removeEventFilter(self)
+        if self.is_search(new):
+            app.installEventFilter(self)  # the last one installed is the first one asked
+
+    @staticmethod
+    def is_search(w):
+        if not isinstance(w, QtGui.QLineEdit) or w.objectName() != "searchBox":
+            return False
+        return w.window().metaObject().className() == "Gui::Dialog::DlgPreferencesImp"
+
+    def results(self, w):
+        """The open list of results, if w is this field."""
+        if not self.is_search(w):
+            return []
+        lists = w.window().findChildren(QtGui.QListWidget)
+        return [v for v in lists if v.isWindow() and v.isVisible()]
+
+    def eventFilter(self, w, ev):
+        if ev.type() != QtCore.QEvent.KeyPress or not self.is_search(w):
+            return False
+        if vimui.key_name(ev) != "<Esc>" or mode_of(w) is None:
+            return False
+        if _filter.eventFilter(w, ev):
+            return True
+        if mode_of(w) == "insert" and self.results(w):
+            return False  # FreeCAD closes the list
+        w.window().reject()
+        return True
+
+
 class InsertKeys:
     """Finds mappings such as jj among the letters typed into a field."""
 
@@ -507,6 +550,7 @@ insert_keys = InsertKeys()
 sequence = Sequence(keys.active)
 on_mode = None  # called after every mode change
 _filter = None
+_search = None
 
 
 def watch(editor):
@@ -522,8 +566,9 @@ def stay_first(editor):
 
 
 def install():
-    global _filter
+    global _filter, _search
     if _filter is None:
         app = QtGui.QApplication.instance()
-        _filter = VimFilter(app)
+        _filter, _search = VimFilter(app), SearchField(app)
         app.focusChanged.connect(_filter.attach)
+        app.focusChanged.connect(_search.attach)
