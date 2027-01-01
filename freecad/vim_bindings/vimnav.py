@@ -609,7 +609,8 @@ class NavFilter(QtCore.QObject):
         if self.tasks.passing:
             return False
         dropdown = vimtasks.dropdown_of(w) is not None
-        if QtGui.QApplication.activeModalWidget() is not None and not dropdown:
+        in_dialog = vimtasks.in_dialog(w)
+        if QtGui.QApplication.activeModalWidget() is not None and not (dropdown or in_dialog):
             return False
         focus = QtGui.QApplication.focusWidget()
         if w is not focus and not (focus is None and w is Gui.getMainWindow()):
@@ -617,6 +618,11 @@ class NavFilter(QtCore.QObject):
         press, key = kind == KeyPress, vimui.key_name(ev)
         if dropdown:
             return self.dropdown_key(w, key, press, ev)
+        if in_dialog:
+            if press and w.objectName() == "groupsTreeView":  # pages of the preferences
+                before = QtCore.QPersistentModelIndex(w.currentIndex())
+                QtCore.QTimer.singleShot(0, lambda: self.page_moved(w, before))
+            return self.dialog_key(w, key, press, ev)
         self.watch_tool()  # before chosen(): the tool may have moved the focus
         self.chosen(w)
         table = vimsheet.table_of(w)
@@ -648,6 +654,39 @@ class NavFilter(QtCore.QObject):
             ev.accept()  # not a shortcut of FreeCAD
         return used
 
+    @staticmethod
+    def page_moved(w, before):
+        try:
+            if w.isVisible() and w.currentIndex() != before:
+                vimtasks.show_page(w)
+        except RuntimeError:
+            pass  # the key closed the dialog
+
+    def dialog_key(self, w, key, press, ev):
+        """Keys of a list, tree or table in a dialog. Enter, Esc and Space stay with it."""
+        searching = self.tasks.searching is w
+        if searching and key in ("<Esc>", "<CR>"):
+            if press:
+                self.tasks.searching = None
+            else:
+                ev.accept()
+            return True
+        if searching and press and len(key) > 1:
+            self.tasks.searching = None  # moved on, e.g. with an arrow key
+        mapping = keys.active.resolve("n", "list", (key,), False)[0]
+        usual = mapping is None or mapping.name in ("list_choose", "list_leave")
+        if key in (" ", keys.active.leader[0]) or key in ("<Esc>", "<CR>") and usual:
+            if press:
+                self.cancel_leader()
+            used = False
+        elif not key or searching and len(key) == 1:
+            used = False
+        else:
+            used = self.panel_key(w, key, press, ev, None)
+        if not press and (used or len(key) == 1):
+            ev.accept()  # not a shortcut of FreeCAD
+        return used
+
     def text_key(self, w, key, press, ev):
         """Only what vimline.py cannot do: leaving a field."""
         mode = {"normal": "n", "visual": "v"}.get(vimline.mode_of(w), "i")
@@ -669,6 +708,8 @@ class NavFilter(QtCore.QObject):
         """(mode, panel) that decide what a key means."""
         if table is not None:
             return "v" if self.sheet.anchor is not None else "n", "sheet"
+        if vimtasks.in_dialog(w):
+            return "n", "list"
         if vimtree.is_list(w) and self.plain_keys_allowed(w):
             if vimtree.is_tree(w):
                 return "v" if self.tree.in_range(w) else "n", "tree"
@@ -703,9 +744,13 @@ class NavFilter(QtCore.QObject):
                 self.sheet.count += key
             return True
         everywhere = begun or len(key) > 1 or self.leader_starts(w, panel == "tree")
-        if vimtasks.dropdown_of(w) is not None:
+        modal = QtGui.QApplication.activeModalWidget() is not None
+        if modal or vimtasks.dropdown_of(w) is not None:
             everywhere = False  # nothing else may start before the list is closed
         result = self.keys.peek(key, mode, panel, everywhere)
+        if result is not None and not vimtasks.in_dialog(w):
+            if any(m.name in ("list_left", "list_right") for m in result[0]):
+                result = None  # in the other lists, the letter searches
         if result is not None and any(m.name == "tree_unmark" for m in result[0]):
             marking = self.tree.marking
             if begun or not marking:  # without marks, Esc is FreeCAD's

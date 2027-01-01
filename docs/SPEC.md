@@ -94,6 +94,15 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - In a field that a tool focused itself, Enter means OK, and cancelling with Esc cancels the tool. From normal mode, `j` and `k` keep the value and move on to the next or previous control. With `jj` mapped, `jjj` does it from insert mode.
 - In an open dropdown list, also in dialogs: `j k gg G Ctrl+d Ctrl+u` move, Enter chooses, Esc closes the list and keeps the old value. `/` and then typing jumps to an entry; there, too, Enter chooses and Esc keeps the old value. A frame in the accent colour marks the current entry. Other letters search at once, as in Qt.
 
+### Lists in dialogs
+
+- In the lists, trees and tables of FreeCAD's own dialogs, such as the preferences, Customize, the parameter editor, Execute macro and Qt's file dialog: `j k gg G Ctrl+d Ctrl+u` move. Moving does what the arrow keys do, and the preferences show the page at once, also with the arrow keys. On a group of pages they show its first page. In a table, `gg` and `G` stay in the column.
+- `h` and `l` do what Left and Right do: they close and open a branch of a tree, or move to the next cell of a table.
+- `/` and then typing searches with all letters. Enter or Esc ends the search and leaves the dialog open; an arrow key or another field ends it, too. Other letters search at once, or start editing a cell, as in Qt.
+- Otherwise Enter, Esc and Space keep their meaning in the dialog, e.g. OK, Cancel and ticking a box.
+- These are the keys of the panel `list`. Keys that are mapped for it in the config file work here, too, except for `Space` and the leader. Keys for everywhere do not work in a dialog that blocks the main window.
+- A name or cell that is being edited, message boxes and the dialogs of the addon are not affected.
+
 ### Spreadsheets
 
 - `hjkl 0 $ gg G` move, with counts. `i a Enter` edit, `s` and `cc` replace, `=` starts a formula.
@@ -229,7 +238,7 @@ vim.keymap.delete("n", "ZQ")
 - `lhs` accepts nvim's notation: `<leader>`, `<C-h>`, `<S-h>`, `<Space>`, `<CR>`, `<Esc>`, `<F7>`, and sequences.
 - `<A-…>` is not supported, because Alt opens menus.
 - `rhs` is `<cmd>…<CR>` with anything the `:` line accepts, a built-in action from `fc`, a Python function, or `<Esc>` in insert mode.
-- `desc` is shown in the which-key box, in `<leader>sk` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel, and every open dropdown list), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
+- `desc` is shown in the which-key box, in `<leader>sk` and in `:h`. `panel` limits a mapping to one or a list of these: `tree`, `properties`, `tasks`, `list` (a list opened in the task panel, every open dropdown list, and the lists in dialogs), `sheet`, `view`, `text` (text fields), `picker` (search dialogs) and `cmdline` (the `:` line).
 - Without `panel`, an action from `fc` works in its own panels. Anything else works everywhere except in `text`, `picker` and `cmdline`; in insert mode it works in `text`.
 - `delete` without `panel` removes the key from all panels except those three; in insert mode from all.
 - Every built-in key has a named action and is registered the same way, so each one can be moved or removed. `ACTIONS` in `keys.py` lists them. Counts, Enter and Esc in fields, and the `/` field are fixed.
@@ -283,6 +292,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | In a dialog, Enter and Esc end a `/` search without pressing OK or Cancel | As in vim. After a search in the preferences, the page should stay open. |
 | 2026-12-30 | `Space` never selects in the tree | `v` already selects ranges. |
 | 2026-12-31 | `m` marks single items in the tree, and the marks are FreeCAD's selection | `m` marks files in vim's netrw. Without a second list, every command works on the marks. |
 | 2026-12-30 | The defaults are vim's own keys | Personal keys belong in the config file, and FreeCAD keeps `Space`. |

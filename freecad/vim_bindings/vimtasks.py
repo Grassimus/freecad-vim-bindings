@@ -22,6 +22,8 @@ LIST_KEYS = {
     "gg": Qt.Key_Home,
     "G": Qt.Key_End,
     "enter": Qt.Key_Return,
+    "h": Qt.Key_Left,
+    "l": Qt.Key_Right,
 }
 
 
@@ -43,6 +45,38 @@ def dropdown_of(w):
     except RuntimeError:
         pass  # closed in the meantime
     return None
+
+
+def in_dialog(w):
+    """Is w a list, tree or table in a dialog of FreeCAD?"""
+    return (
+        isinstance(w, QtGui.QAbstractItemView)
+        and not w.property("vim_off")
+        and vimui.dialog_of(w) is not None
+    )
+
+
+def show_page(view):
+    """FreeCAD's preferences open the chosen page only on a click: click by code. A
+    click on a group moves into it, and nobody could go up past it: show its first page.
+    A click also opens that group and closes the others: undo it, or k would not undo j."""
+    at, model = view.currentIndex(), view.model()
+    groups = [model.index(row, 0) for row in range(model.rowCount())]
+    opened = [view.isExpanded(group) for group in groups]
+    first = model.index(0, 0, at)
+    view.clicked.emit(first if first.isValid() else at)
+    for group, is_open in zip(groups, opened):
+        view.setExpanded(group, is_open)
+
+
+def go_to_edge(table, last):
+    """To the first or last row: Home and End move inside a row of a table."""
+    header = table.verticalHeader()
+    rows = [header.logicalIndex(n) for n in range(header.count())]
+    rows = [row for row in rows if not table.isRowHidden(row)]
+    if rows:
+        column = max(0, table.currentIndex().column())
+        table.setCurrentIndex(table.model().index(rows[-last], column, table.rootIndex()))
 
 
 def show_chosen(w):
@@ -90,7 +124,7 @@ class TaskKeys(QtCore.QObject):
         self.nav = nav
         self.cursor = None  # highlighted control
         self.entered = None  # (field, old text, exact old value) opened with Enter
-        self.searching = None  # dropdown list that gets all letters, after /
+        self.searching = None  # dropdown list, or list in a dialog, that gets all letters, after /
         self.dropdown = None  # the open dropdown list
         self.passing = False  # a key for Qt, not for the addon
         self.frame = vimui.CursorFrame(self.cursor_spot, self)
@@ -180,9 +214,11 @@ class TaskKeys(QtCore.QObject):
             self.row_frame.update()
 
     def list_key(self, w, k, panel):
-        combo = dropdown_of(w)
+        combo, dialog = dropdown_of(w), in_dialog(w)
         if k == "esc":
-            if combo is not None:
+            if dialog:
+                self.pass_key(w, Qt.Key_Escape)
+            elif combo is not None:
                 combo.hidePopup()
                 if QtGui.QApplication.focusWidget() is w:  # macOS leaves it there
                     combo.setFocus(Qt.PopupFocusReason)
@@ -192,8 +228,14 @@ class TaskKeys(QtCore.QObject):
             if combo is not None:
                 self.searching = w
                 vimui.message("Type to search, Enter chooses")
+            elif dialog:
+                self.searching = w
+                vimui.message("Type to search, Enter or Esc ends it")
+        elif dialog and k in ("gg", "G") and isinstance(w, QtGui.QTableView):
+            go_to_edge(w, k == "G")
         elif k.startswith("ctrl"):
-            height = max(1, w.visualRect(w.currentIndex()).height())
+            height = w.visualRect(w.currentIndex()).height() or w.sizeHintForRow(0)
+            height = max(1, height)  # without a current row, the first one counts
             for _ in range(max(1, w.viewport().height() // height // 2)):
                 self.pass_key(w, Qt.Key_Down if k == "ctrl-d" else Qt.Key_Up)
         else:
