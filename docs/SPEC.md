@@ -99,9 +99,23 @@ This works like a file explorer in nvim, from the 3D view, the panels and an ope
 - In the lists, trees and tables of FreeCAD's own dialogs, such as the preferences, Customize, the parameter editor, Execute macro and Qt's file dialog: `j k gg G Ctrl+d Ctrl+u` move. Moving does what the arrow keys do, and the preferences show the page at once, also with the arrow keys. On a group of pages they show its first page. In a table, `gg` and `G` stay in the column.
 - `h` and `l` do what Left and Right do: they close and open a branch of a tree, or move to the next cell of a table.
 - `/` and then typing searches with all letters. Enter or Esc ends the search and leaves the dialog open; an arrow key or another field ends it, too. Other letters search at once, or start editing a cell, as in Qt.
-- Otherwise Enter, Esc and Space keep their meaning in the dialog, e.g. OK, Cancel and ticking a box.
+- Ctrl+w and Ctrl+hjkl leave the list, as described below. Otherwise Enter, Esc and Space keep their meaning in the dialog, e.g. OK, Cancel and ticking a box.
 - These are the keys of the panel `list`. Keys that are mapped for it in the config file work here, too, except for `Space` and the leader. Keys for everywhere do not work in a dialog that blocks the main window.
 - A name or cell that is being edited, message boxes and the dialogs of the addon are not affected.
+
+### Windows of FreeCAD
+
+This applies to FreeCAD's own windows, such as the preferences, Customize, the document information and the units converter.
+
+- Ctrl+w and then `h j k l`, or Ctrl+hjkl, moves from the control with the focus to the nearest one in that direction. That one gets the cursor of the tool panels, and their keys: `hjkl gg G` move, Enter presses, toggles or edits.
+- In a text or number field in normal mode, a key that means nothing there does the same: `j` and `k` go on to the next or previous control, and the value is kept.
+- If there is a list on that side, Ctrl+h and Ctrl+l go into it, e.g. into the list of pages in the preferences. From there, Ctrl+l goes to the page, to where the cursor was before. A list has the focus itself, so its own keys work. It can also be opened with Enter at the cursor; Esc then returns to the cursor.
+- In a field opened with Enter, Enter keeps the value and cancelling with Esc restores it. Both return to the cursor, and the window stays open. In a text with several lines, Enter starts a new line, and Esc keeps the text.
+- At the cursor, Enter presses OK only if the cursor is on OK. Esc has its usual meaning there and closes the window.
+- Without the cursor, nothing changes: Enter presses the default button, Esc closes the window, `Space` ticks, and letters choose in a closed dropdown list. The cursor goes when another control gets the focus, e.g. by a click or Tab. When a second window on top closes, the cursor is back.
+- The page scrolls with the cursor. Hidden pages and disabled controls are skipped.
+- The leader, `:` and the other actions do not work at the cursor, because they belong to the main window.
+- Message boxes, file dialogs (except for their lists) and the addon's own dialogs keep their keys. A field that records a shortcut, as in Customize, gets every key.
 
 ### Spreadsheets
 
@@ -306,6 +320,7 @@ An option in the config file wins over a stored `:set` value at startup and on `
 | 2026-12-30 | Require FreeCAD 1.1.1 | It is the oldest version that is tested. |
 | 2026-12-31 | A copied path has the internal name of the object, not its label | FreeCAD finds nothing if two objects share the label. |
 | 2026-12-31 | Require FreeCAD 1.1.0, not 1.0 | All tests pass in 1.1.0. In 1.0.0 a third of them fail. Among other things, Tasks and Model share one tabbed panel there, and an opened spreadsheet does not get the focus. The official 1.0.2 uses Qt 5, which is untested. |
+| 2027-01-01 | In a window, the cursor appears only after Ctrl+hjkl, or `j` and the like in normal mode | Enter, Esc, Space and letters already have a meaning in every window. |
 | 2026-12-31 | Number fields have modes, too, and `j k` in normal mode move on in the panel | One rule for every field. A number has one line, so `j k` are free. |
 
 Add a row when a decision changes what users see or how the code is built.
